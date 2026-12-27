@@ -1055,6 +1055,26 @@ $('json-imp').onchange=async e=>{
   }catch{ $('status').textContent='Invalid backup JSON.'; }
   e.target.value='';
 };
+  async function lookupPlaceByName(name, city = "Cairo, Egypt") {
+  const q = encodeURIComponent(`${name}, ${city}`);
+  const res = await fetch(`https://photon.komoot.io/api/?q=${q}&limit=5`);
+  const data = await res.json();
+
+  return (data.features || []).map((f) => {
+    const [lon, lat] = f.geometry?.coordinates || [];
+    const p = f.properties || {};
+    return {
+      name: p.name || name,
+      category: p.osm_value || p.osm_key || "place",
+      address: [p.street, p.city, p.country].filter(Boolean).join(", "),
+      lat,
+      lon,
+      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${p.name || name} ${p.city || city}`
+      )}`,
+    };
+  });
+}
 </script>
 </body>
 </html>
