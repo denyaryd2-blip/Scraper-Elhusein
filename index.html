@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Local business finder v11</title>
+<title>Local business finder v12</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
@@ -43,7 +43,7 @@ td a{color:var(--go)}
 .pill.ok{background:color-mix(in srgb,var(--go) 18%,transparent);color:var(--go)}
 .pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
-.drawer{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;justify-content:flex-end;z-index:999}
+.drawer{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;justify-content:flex-end;z-index:2000}
 .drawer.open{display:flex}
 .drawer-card{width:min(500px,100%);height:100%;background:var(--card);padding:20px;overflow:auto;border-left:1px solid var(--line)}
 .drawer-card h2{margin:0 0 8px}
@@ -59,15 +59,33 @@ td a{color:var(--go)}
 .bar-track{height:8px;border-radius:999px;background:var(--soft);overflow:hidden}
 .bar-fill{height:100%;background:var(--go)}
 .popup-btn{margin-top:6px;padding:4px 8px;font-size:12px}
-.toast{position:fixed;bottom:18px;right:18px;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:1200}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:2200}
 .toast.show{opacity:1}
+th[data-dir]:not([data-dir=""])::after{content:attr(data-dir);margin-inline-start:4px;font-size:10px}
+th{white-space:nowrap}
+#city{flex:1 1 240px}
+#area{max-width:200px}
+#sort-m{display:none}
+#map-note{display:none}
+@media(min-width:721px){td[data-label="Category"],td[data-label="Map"],td[data-label="Score"]{overflow-wrap:normal}}
+@media(max-width:720px){
+  body{padding:12px}
+  #sort-m{display:block}
+  .table{max-height:none;overflow:visible;background:none;border:0}
+  table,tbody,tr,td{display:block;min-width:0;width:100%}
+  thead{display:none}
+  tr{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:6px 0}
+  td{border:0;padding:3px 12px}
+  td:empty{display:none}
+  td[data-label]:not([data-label=""])::before{content:attr(data-label) ": ";color:var(--muted);font-size:12px}
+}
 </style>
 </head>
 <body>
 <main>
   <header>
     <div>
-      <h1>Local business finder <span class="pill ok">v11</span></h1>
+      <h1>Local business finder <span class="pill ok">v12</span></h1>
       <div class="sub">Auto-failover Overpass, Nominatim fallback, saved campaigns, vCard/CSV/Excel/JSON exports, WA queue &amp; CRM.</div>
     </div>
     <div class="bar">
@@ -83,6 +101,13 @@ td a{color:var(--go)}
 
   <form id="f" class="row">
     <input id="city" type="text" required placeholder="City, country (e.g. Cairo, Egypt)" aria-label="City">
+    <select id="area" aria-label="Where to search">
+      <option value="">By city name</option>
+      <option value="31.2200,30.2400,31.4200,30.3800">Shibin El Qanater / Kafr Shebeen</option>
+      <option value="31.3800,29.9600,31.5600,30.0900">New Cairo (5th Settlement)</option>
+      <option value="31.1200,29.9200,31.5800,30.2200">Greater Cairo</option>
+      <option value="map">Current map view</option>
+    </select>
     <select id="type" aria-label="Business type"></select>
     <input id="custom-tag" type="text" style="flex:none;width:190px;display:none" placeholder="e.g. shop=pet amenity=spa" aria-label="Custom OSM filter">
     <select id="km" aria-label="Search area">
@@ -93,8 +118,8 @@ td a{color:var(--go)}
     <select id="mirror" aria-label="Overpass server">
       <option value="auto">Overpass: Auto failover</option>
       <option value="https://overpass-api.de/api/interpreter">Overpass: Main (DE)</option>
-      <option value="https://overpass.kumi.systems/api/interpreter">Overpass: Kumi</option>
-      <option value="https://maps.mail.ru/osm/tools/overpass/api/interpreter">Overpass: Mail.ru</option>
+      <option value="https://overpass.private.coffee/api/interpreter">Overpass: Private.coffee</option>
+      <option value="https://maps.vk.com/osm/tools/overpass/api/interpreter">Overpass: VK Maps</option>
     </select>
     <button id="go">Search</button>
     <button id="cancel" type="button" class="ghost" disabled>Cancel</button>
@@ -106,6 +131,11 @@ td a{color:var(--go)}
       Restore JSON <input id="json-imp" type="file" accept=".json" hidden>
     </label>
   </form>
+
+  <div class="row">
+    <input id="one-name" type="text" placeholder="Add one business by name (near the city above)" aria-label="Business name">
+    <button id="one-go" type="button" class="ghost">Find &amp; add</button>
+  </div>
 
   <p id="status" role="status">Enter a city and choose a business type.</p>
 
@@ -156,6 +186,8 @@ td a{color:var(--go)}
       <button type="button" class="chip" data-preset="no-web">Needs website</button>
       <button type="button" class="chip" data-preset="due">Follow-up due</button>
       <button type="button" class="chip" data-preset="pipeline">In pipeline</button>
+      <button type="button" class="chip" data-preset="crm">My saved leads</button>
+      <button type="button" class="ghost" id="clear-pin" style="display:none;padding:4px 10px;font-size:12px">✕ Clear map pin</button>
     </div>
 
     <div class="row" style="margin-bottom:8px">
@@ -191,10 +223,20 @@ td a{color:var(--go)}
       <textarea id="msg" rows="2" style="flex:1;min-width:240px" aria-label="WhatsApp template" placeholder="Hi {name} ({category}), reaching out from…"></textarea>
       <input id="cc" type="text" inputmode="numeric" style="flex:none;width:170px" aria-label="Country code" placeholder="Country code (e.g. 20)">
     </div>
+    <div class="bar" style="margin-top:8px">
+      <label class="mini">Daily WhatsApp limit <input id="wa-limit" type="number" min="1" max="500" style="width:80px"></label>
+      <span class="mini" id="wa-count"></span>
+    </div>
   </div>
 
   <div class="row" id="bulk-bar" style="align-items:center">
     <label style="align-self:center"><input id="select-all" type="checkbox"> Select page (<span id="sel-count">0</span>)</label>
+    <select id="sort-m" aria-label="Sort by">
+      <option value="">Sort: default</option>
+      <option value="0:1">Name</option>
+      <option value="10:-1">Highest score</option>
+      <option value="11:1">Status</option>
+    </select>
     <button id="start-queue" type="button" disabled>Start WA queue</button>
     <select id="bulk-status" aria-label="Bulk status"><option value="">Set status…</option></select>
     <input id="bulk-tag" type="text" style="flex:none;width:180px" placeholder="Add tag to selected" aria-label="Bulk tag">
@@ -204,6 +246,7 @@ td a{color:var(--go)}
     <button id="clear-data" type="button" class="ghost">Clear saved leads</button>
   </div>
 
+  <p class="mini" id="map-note">Map tiles may show "Access blocked" when this page is opened directly from disk. Serve the folder instead: run <code>python -m http.server</code> in it, then open <code>http://localhost:8000</code>.</p>
   <div id="map"></div>
 
   <div class="table" id="table-wrap">
@@ -241,7 +284,13 @@ td a{color:var(--go)}
     </div>
     <div id="d-meta" class="mini" style="margin-bottom:12px"></div>
     <div class="field"><label>Status</label><select id="d-status"></select></div>
-    <div class="field"><label>Follow-up date</label><input id="d-followup" type="date"></div>
+    <div class="field"><label>Follow-up date</label><input id="d-followup" type="date">
+      <div class="bar" style="margin-top:6px">
+        <button type="button" class="chip" data-days="1">+1 day</button>
+        <button type="button" class="chip" data-days="3">+3 days</button>
+        <button type="button" class="chip" data-days="7">+7 days</button>
+        <button type="button" class="chip" data-days="">Clear</button>
+      </div></div>
     <div class="field"><label>Tags (comma separated)</label><input id="d-tags" type="text" placeholder="vip, call-morning, needs-website"></div>
     <div class="field"><label>Notes</label><textarea id="d-notes" rows="4" placeholder="Call outcomes, decision maker, objections…"></textarea></div>
     <div class="field"><label>WhatsApp preview</label><textarea id="d-wa" rows="3" readonly></textarea></div>
@@ -264,8 +313,8 @@ const $=id=>document.getElementById(id);
 const LIMIT=5000;
 const MIRRORS=[
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter'
 ];
 const HEAD=['Name','Phone','Email','Website','Facebook','Instagram','Hours','Address','Category','Map'];
 const STATES=['New','Contacted','Interested','Not interested','Do not contact'];
@@ -292,6 +341,7 @@ const TYPES={
   'Estate agents':'office=estate_agent'
 };
 for(const [name,value] of Object.entries(TYPES)) $('type').add(new Option(name,value));
+$('only').add(new Option('In pipeline','pipeline'));
 for(const s of STATES){
   $('only').add(new Option(s));
   $('bulk-status').add(new Option(s));
@@ -302,6 +352,7 @@ $('type').onchange=()=>{$('custom-tag').style.display=$('type').value==='__CUSTO
 let rows=[],shown=[],selected=new Set(),queue=[],queueIdx=0,page=0,sortCol=-1,sortDir=1,activeKey=null,abortCtrl=null;
 let saved={},notes={},dates={},followups={},tagsMap={},historyMap={},recentSearches=[],campaigns=[];
 let map=null,markersLayer=null,radiusCircle=null,lastBoundsSig='',toastTimer=null;
+let leadRows={},beforeCRM=null,pin=null,lastPlace=null,keepTimer=null,queueTimer=null;
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=k=>{try{return localStorage.getItem(k)||'';}catch{return '';}};
@@ -319,8 +370,28 @@ try{
   historyMap=JSON.parse(load('leadHistory')||'{}');
   recentSearches=JSON.parse(load('recentSearches')||'[]');
   campaigns=JSON.parse(load('savedCampaigns')||'[]');
+  leadRows=JSON.parse(load('leadRows')||'{}');
 }catch{}
+// Large data (campaigns, last results) lives in IndexedDB; localStorage is only ~5 MB.
+const idb={
+  db:null,
+  open(){return this.db||(this.db=new Promise((ok,no)=>{const q=indexedDB.open('lbf',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);}));},
+  async run(mode,fn){const db=await this.open();return new Promise((ok,no)=>{const tx=db.transaction('kv',mode),q=fn(tx.objectStore('kv'));tx.oncomplete=()=>ok(q.result);tx.onerror=tx.onabort=()=>no(tx.error);});},
+  get(k){return this.run('readonly',x=>x.get(k));},
+  set(k,v){return this.run('readwrite',x=>x.put(v,k));}
+};
+async function saveCampaigns(){
+  const list=campaigns.slice(0,12);
+  try{await idb.set('campaigns',list);try{localStorage.removeItem('savedCampaigns');}catch{}}
+  catch{store('savedCampaigns',JSON.stringify(list));}
+}
+const saveResults=()=>idb.set('lastRows',beforeCRM||rows).catch(()=>{});
+const hasCRM=k=>!!(saved[k]||notes[k]||followups[k]||tagsMap[k]||historyMap[k]);
+const snapshotLeads=()=>{for(const r of rows){const k=key(r);if(hasCRM(k)) leadRows[k]=r;}};
 const keep=()=>{
+  clearTimeout(keepTimer);keepTimer=null;
+  snapshotLeads();
+  store('leadRows',JSON.stringify(leadRows));
   store('leadStatus',JSON.stringify(saved));
   store('leadNotes',JSON.stringify(notes));
   store('leadDates',JSON.stringify(dates));
@@ -328,12 +399,118 @@ const keep=()=>{
   store('leadTags',JSON.stringify(tagsMap));
   store('leadHistory',JSON.stringify(historyMap));
   store('recentSearches',JSON.stringify(recentSearches.slice(0,8)));
-  store('savedCampaigns',JSON.stringify(campaigns.slice(0,12)));
 };
+const keepSoon=()=>{clearTimeout(keepTimer);keepTimer=setTimeout(keep,400);};
+window.addEventListener('pagehide',()=>{if(keepTimer) keep();});
 const today=()=>new Date().toLocaleDateString('en-CA');
-const nowStamp=()=>new Date().toISOString().slice(0,16).replace('T',' ');
+const nowStamp=()=>today()+' '+new Date().toTimeString().slice(0,5);
 const key=r=>r[0]+'|'+r[9];
 const state=r=>saved[key(r)]||'New';
+
+/* ---------- phones ---------- */
+const DIAL={EG:'20',SA:'966',AE:'971',JO:'962',LB:'961',KW:'965',QA:'974',BH:'973',OM:'968',IQ:'964',MA:'212',DZ:'213',TN:'216',LY:'218',SD:'249',PS:'970',YE:'967',SY:'963',TR:'90',GB:'44',US:'1',CA:'1',FR:'33',DE:'49',IT:'39',ES:'34',IN:'91'};
+const MOBILE={'20':/^201[0125]\d{8}$/,'966':/^9665\d{8}$/,'971':/^9715\d{8}$/};
+const splitPhones=v=>String(v||'').split(/[;,]|\s\/\s/).map(x=>x.trim()).filter(Boolean);
+const ccCode=()=>$('cc').value.replace(/\D/g,'');
+const latin=v=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+function normalizePhone(raw,code){
+  const v=latin(raw).replace(/\(0\)/g,'').trim();
+  const d=v.replace(/\D/g,'');
+  let n='';
+  if(v.startsWith('+')) n=d;
+  else if(d.startsWith('00')) n=d.slice(2);
+  else if(code&&d.startsWith('0')) n=code+d.slice(1);
+  else if(code&&d.startsWith(code)&&d.length>=code.length+8) n=d;
+  if(code&&code!=='39'&&n.startsWith(code+'0')) n=code+n.slice(code.length+1);
+  return n.length>=8&&n.length<=15?n:'';
+}
+const isMobile=n=>{const c=Object.keys(MOBILE).find(c=>n.startsWith(c));return !c||MOBILE[c].test(n);};
+const allNums=r=>splitPhones(r[1]).map(p=>normalizePhone(p,ccCode())).filter(Boolean);
+const waNumber=r=>{const n=allNums(r);return n.find(isMobile)||n[0]||'';};
+function uniquePhones(list){
+  const seen=new Map();
+  for(const v of list) for(let p of splitPhones(v)){
+    const wa=p.match(/(?:wa\.me\/|[?&]phone=)\+?(\d+)/);
+    if(wa) p='+'+wa[1];
+    const k=latin(p).replace(/\D/g,'').slice(-9)||p;
+    if(!seen.has(k)) seen.set(k,p);
+  }
+  return [...seen.values()].join('; ');
+}
+
+/* ---------- duplicates ---------- */
+function distanceMeters(a,b){
+  if(!a||!b) return Infinity;
+  const rad=d=>d*Math.PI/180;
+  const h=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;
+  return 12742000*Math.asin(Math.sqrt(h));
+}
+const normName=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+const fbId=u=>{const id=(String(u).match(/facebook\.com\/(?:profile\.php\?id=)?([\w.]{5,})/i)||[])[1]||'';return /^(pages|people|sharer|profile\.php|groups)$/i.test(id)?'':id.toLowerCase();};
+function matchKeys(r){
+  const out=[],n=normName(r[0]),f=fbId(r[4]||r[3]);
+  if(n&&r[0]!=='(unnamed)') out.push(['n:'+n,150]);
+  if(f) out.push(['f:'+f,150]);
+  for(const p of splitPhones(r[1])){const d=latin(p).replace(/\D/g,'');if(d.length>=9) out.push(['p:'+d.slice(-9),50]);}
+  return out;
+}
+function moveCRM(from,to){
+  if(from===to) return;
+  if(saved[from]==='Do not contact') saved[to]=saved[from];
+  for(const m of [saved,notes,dates,followups,tagsMap,historyMap]) if(m[from]!=null&&m[to]==null) m[to]=m[from];
+  delete leadRows[from];
+}
+// Merges `extra` into `base`: same name/Facebook within 150 m, or same phone within 50 m.
+function mergeInto(base,extra){
+  const index=new Map();
+  const put=r=>{for(const [k] of matchKeys(r)){if(!index.has(k))index.set(k,[]);index.get(k).push(r);}};
+  base.forEach(put);
+  let added=0,filled=0;
+  for(const row of extra){
+    const at=parseCoords(row[9]);
+    let old=null;
+    for(const [k,max] of matchKeys(row)){old=(index.get(k)||[]).find(r=>distanceMeters(parseCoords(r[9]),at)<=max);if(old)break;}
+    if(!old){base.push(row);put(row);added++;continue;}
+    let changed=false;
+    old.forEach((v,i)=>{if(!v&&row[i]){old[i]=row[i];changed=true;}});
+    const phones=uniquePhones([old[1],row[1]]);
+    if(phones!==old[1]){old[1]=phones;changed=true;}
+    if(changed){filled++;put(old);}
+    moveCRM(key(row),key(old));
+  }
+  return {added,filled};
+}
+
+/* ---------- WhatsApp pacing ---------- */
+const WA_STORAGE_KEY='lbf_v11_wa_log',WA_COOLDOWN=4000;
+function waLog(){
+  let v={};
+  try{v=JSON.parse(load(WA_STORAGE_KEY)||'{}');}catch{}
+  return {date:today(),count:v.date===today()?v.count||0:0,lastSentAt:v.lastSentAt||0};
+}
+function canSendWa(){
+  const log=waLog(),limit=Math.max(1,Number($('wa-limit').value)||40);
+  const wait=Math.max(0,Math.ceil((WA_COOLDOWN-(Date.now()-log.lastSentAt))/1000));
+  return {allowed:log.count<limit&&!wait,count:log.count,limit,wait};
+}
+const waBlocked=g=>g.count>=g.limit?`Daily limit of ${g.limit} reached`:`Wait ${g.wait}s`;
+function updateWaCount(){const g=canSendWa();$('wa-count').textContent=`Opened today: ${g.count}/${g.limit}`;}
+function recordWaLaunch(){
+  const log=waLog();
+  store(WA_STORAGE_KEY,JSON.stringify({date:log.date,count:log.count+1,lastSentAt:Date.now()}));
+  updateWaCount();
+}
+
+// Turns bare domains and social handles into safe https links ('' if not linkable).
+function toURL(col,v){
+  if(/^https?:\/\//i.test(v)) return v;
+  const site=col===4?'facebook':col===5?'instagram':'';
+  if(site){
+    if(v.toLowerCase().includes(site+'.com/')) return 'https://'+v.replace(/^\/+/,'');
+    return /^@?[\w.\-]+$/.test(v)?`https://www.${site}.com/${v.replace(/^@/,'')}`:'';
+  }
+  return /^[^\s\/@:]+\.[a-z]{2,}(\/\S*)?$/i.test(v)?'https://'+v:'';
+}
 
 function addHist(k,text){
   const list=historyMap[k]||(historyMap[k]=[]);
@@ -353,6 +530,8 @@ function renderRecent(){
     b.type='button';b.className='chip';
     b.textContent=`${item.city} (${item.label}${item.km!=='0'?' +'+item.km+'km':''})`;
     b.onclick=()=>{
+      $('area').value=item.area||'';
+      $('area').onchange();
       $('city').value=item.city;
       $('type').value=item.type;
       $('type').onchange();
@@ -363,6 +542,7 @@ function renderRecent(){
     wrap.appendChild(b);
   }
 }
+$('area').onchange=()=>{$('city').required=!$('area').value;};
 renderRecent();
 
 function renderCampaigns(){
@@ -376,12 +556,12 @@ function renderCampaigns(){
     const b=document.createElement('button');b.type='button';b.className='chip';
     b.textContent=`${c.name} (${c.rows.length})`;
     b.onclick=()=>{
-      rows=c.rows;selected.clear();queue=[];queueIdx=0;page=0;lastBoundsSig='';
-      fillCategories();syncQueueBar();render(true);toast('Loaded campaign: '+c.name);
+      rows=c.rows.map(r=>[...r]);resetView();
+      render(true);saveResults();toast('Loaded campaign: '+c.name);
     };
     const del=document.createElement('button');del.type='button';del.className='ghost';del.textContent='×';
     del.title='Delete campaign';
-    del.onclick=()=>{campaigns.splice(idx,1);keep();renderCampaigns();};
+    del.onclick=()=>{if(!confirm(`Delete campaign "${c.name}"?`)) return;campaigns.splice(idx,1);saveCampaigns();renderCampaigns();};
     chip.append(b,del);wrap.appendChild(chip);
   });
 }
@@ -390,10 +570,10 @@ renderCampaigns();
 $('save-camp').onclick=()=>{
   if(!rows.length) return;
   const name=($('camp-name').value.trim()||`${$('city').value.trim()||'Campaign'} — ${today()}`);
-  campaigns.unshift({name,savedAt:nowStamp(),rows:rows.slice(0,LIMIT)});
+  campaigns.unshift({name,savedAt:nowStamp(),rows:rows.slice(0,LIMIT).map(r=>[...r])});
   campaigns=campaigns.slice(0,12);
   $('camp-name').value='';
-  keep();renderCampaigns();toast('Saved campaign: '+name);
+  saveCampaigns();renderCampaigns();toast('Saved campaign: '+name);
 };
 
 function scoreLead(r){
@@ -411,11 +591,8 @@ function waText(r){
   return $('msg').value.replaceAll('{name}',name).replaceAll('{category}',(r[8]||'').replace(/_/g,' ')).replaceAll('{address}',r[7]||'');
 }
 function waLinkFor(row){
-  const phone=(row[1]||'').split(';')[0]||'';
-  const digits=phone.replace(/[^\d+]/g,''),code=$('cc').value.replace(/\D/g,'');
-  const num=(digits.match(/^(?:\+|00)(\d{8,15})$/)||[])[1]||(code&&/^0\d{8,12}$/.test(digits)?code+digits.slice(1):'');
-  if(!num) return '';
-  return 'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row));
+  const num=waNumber(row);
+  return num?'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row)):'';
 }
 function link(parent,url,text){
   const a=parent.appendChild(document.createElement('a'));
@@ -424,15 +601,17 @@ function link(parent,url,text){
   return a;
 }
 function phoneLine(line,phone,row){
-  const digits=phone.replace(/[^\d+]/g,''),code=$('cc').value.replace(/\D/g,'');
   line.append(phone+' ');
-  link(line,'tel:'+digits,'Call');
-  const num=(digits.match(/^(?:\+|00)(\d{8,15})$/)||[])[1]||(code&&/^0\d{8,12}$/.test(digits)?code+digits.slice(1):'');
+  link(line,'tel:'+latin(phone).replace(/[^\d+]/g,''),'Call');
+  const num=normalizePhone(phone,ccCode());
   if(!num) return;
   const url=()=>'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row));
   line.append(' · ');
   const a=link(line,url(),'WhatsApp');
-  a.onclick=()=>{
+  a.onclick=e=>{
+    const g=canSendWa();
+    if(!g.allowed){e.preventDefault();toast(waBlocked(g));return;}
+    recordWaLaunch();
     a.href=url();
     const k=key(row);
     setTimeout(()=>{
@@ -448,7 +627,10 @@ $('msg').value=load('wa_'+$('slot').value);
 $('msg').oninput=()=>store('wa_'+$('slot').value,$('msg').value);
 $('slot').onchange=()=>{$('msg').value=load('wa_'+$('slot').value);};
 $('cc').value=load('wa_cc');
-$('cc').onchange=()=>{store('wa_cc',$('cc').value);render();};
+$('cc').onchange=()=>{store('wa_cc',$('cc').value);syncQueueBar();render();};
+$('wa-limit').value=load('wa_limit')||40;
+$('wa-limit').onchange=()=>{store('wa_limit',$('wa-limit').value);updateWaCount();syncQueueBar();};
+updateWaCount();
 
 function fillCategories(){
   const count=new Map();
@@ -503,20 +685,20 @@ function statusColor(st){
 }
 
 function renderMap(forceFit=false){
-  if(!window.L||$('map').style.display==='none') return;
+  if(!window.L||getComputedStyle($('map')).display==='none') return;
   if(!map){
     map=L.map('map').setView([30.0444,31.2357],11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
     markersLayer=L.layerGroup().addTo(map);
     map.on('click',e=>{
-      const km=Number($('km').value)||5;
-      const meters=km>0?km*1000:3000;
-      if(radiusCircle) map.removeLayer(radiusCircle);
-      radiusCircle=L.circle(e.latlng,{radius:meters,color:'#0b6b57',fillOpacity:.08}).addTo(map);
-      const near=shown.filter(r=>{const c=parseCoords(r[9]);return c&&map.distance(e.latlng,c)<=meters;}).length;
-      $('status').textContent=`Radius pin at ${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)} (${(meters/1000).toFixed(1)} km): ${near} filtered leads inside.`;
+      const meters=(Number($('km').value)||5)*1000;
+      pin={at:[e.latlng.lat,e.latlng.lng],meters};
+      page=0;render();
+      $('status').textContent=`Map pin (${meters/1000} km): showing ${shown.length} leads inside.`;
     });
   }
+  if(radiusCircle){map.removeLayer(radiusCircle);radiusCircle=null;}
+  if(pin) radiusCircle=L.circle(pin.at,{radius:pin.meters,color:'#0b6b57',fillOpacity:.08,interactive:false}).addTo(map);
   setTimeout(()=>map.invalidateSize(),60);
   markersLayer.clearLayers();
   const bounds=[];
@@ -527,7 +709,7 @@ function renderMap(forceFit=false){
     const st=state(r);
     const k=encodeURIComponent(key(r));
     const html=`<strong>${esc(r[0])}</strong> <span class="pill">${esc(st)}</span><br>${esc((r[8]||'').replace(/_/g,' '))} · Score ${scoreLead(r)}<br>${esc(r[1]||'No phone')}<br><button type="button" class="popup-btn" data-lead="${k}">Edit lead</button>`;
-    const marker=L.circleMarker(c,{radius:6,color:statusColor(st),fillColor:statusColor(st),fillOpacity:.82}).bindPopup(html);
+    const marker=L.circleMarker(c,{radius:6,color:statusColor(st),fillColor:statusColor(st),fillOpacity:.82,bubblingMouseEvents:false}).bindPopup(html);
     marker.on('popupopen',e=>{
       const btn=e.popup.getElement()?.querySelector('.popup-btn');
       if(btn) btn.onclick=()=>{const row=rows.find(x=>key(x)===decodeURIComponent(btn.dataset.lead));if(row)openDrawer(row);};
@@ -535,38 +717,50 @@ function renderMap(forceFit=false){
     marker.addTo(markersLayer);
   }
   const sig=bounds.length?`${bounds.length}:${bounds[0][0].toFixed(2)},${bounds[0][1].toFixed(2)}`:'';
-  if(bounds.length&&(forceFit||sig!==lastBoundsSig)){
+  if(bounds.length&&!pin&&(forceFit||sig!==lastBoundsSig)){
     lastBoundsSig=sig;
     map.fitBounds(bounds,{padding:[24,24],maxZoom:15});
   }
 }
 
 function syncQueueBar(){
+  clearTimeout(queueTimer);
   const bar=$('queue-bar');
   if(!queue.length||queueIdx>=queue.length){bar.classList.remove('open');return;}
   bar.classList.add('open');
   const row=queue[queueIdx];
   const url=waLinkFor(row);
   $('q-title').textContent=`Queue ${queueIdx+1}/${queue.length}: ${row[0]}`;
-  $('q-sub').textContent=url?`${row[1]} · Ready to open WhatsApp`:'No valid WhatsApp number (set country code or skip)';
-  $('q-open-wa').disabled=!url;
+  const g=canSendWa();
+  $('q-sub').textContent=url?`+${waNumber(row)} · Opened today ${g.count}/${g.limit}`:'No valid WhatsApp number (set country code or skip)';
+  $('q-open-wa').disabled=!url||!g.allowed;
+  $('q-open-wa').textContent=g.allowed?'Open WhatsApp & log':waBlocked(g);
+  if(g.wait&&g.count<g.limit) queueTimer=setTimeout(syncQueueBar,1000);
 }
 
 $('start-queue').onclick=()=>{
   const pool=selected.size?rows.filter(r=>selected.has(key(r))):shown;
-  queue=pool.filter(r=>state(r)!=='Do not contact'&&waLinkFor(r));
+  const blocked=new Set([...rows,...Object.values(leadRows)].filter(r=>state(r)==='Do not contact').flatMap(allNums));
+  const taken=new Set();
+  queue=pool.filter(r=>{
+    const n=waNumber(r);
+    if(!n||!isMobile(n)||taken.has(n)||blocked.has(n)||state(r)==='Do not contact') return false;
+    if(!selected.size&&(state(r)==='Not interested'||dates[key(r)]===today())) return false;
+    taken.add(n);return true;
+  });
   queueIdx=0;
-  if(!queue.length){toast('No queued leads with valid WhatsApp numbers.');return;}
+  if(!queue.length){toast('No leads to queue: need a WhatsApp mobile number (check the country code).');}
   syncQueueBar();render();
 };
 $('q-open-wa').onclick=()=>{
   const row=queue[queueIdx];if(!row) return;
-  const url=waLinkFor(row);if(!url) return;
+  const url=waLinkFor(row);if(!url||!canSendWa().allowed) return;
+  recordWaLaunch();
   window.open(url,'_blank','noopener');
   const k=key(row);
   dates[k]=today();
   if(state(row)==='New') saved[k]='Contacted';
-  addHist(k,'Sent via assisted WA queue');
+  addHist(k,'Opened WhatsApp from queue');
   keep();queueIdx++;syncQueueBar();render();
 };
 $('q-copy-msg').onclick=()=>{
@@ -591,23 +785,33 @@ function render(forceMapFit=false){
     if($('web-only').checked&&!(r[3]||r[4]||r[5])) return false;
     if($('no-web').checked&&r[3]) return false;
     if($('due-only').checked&&!(followups[k]&&followups[k]<=t&&state(r)!=='Do not contact')) return false;
-    if($('only').value&&state(r)!==$('only').value) return false;
+    const st=$('only').value;
+    if(st==='pipeline'){if(!['Contacted','Interested'].includes(state(r))) return false;}
+    else if(st&&state(r)!==st) return false;
+    if(pin&&!(distanceMeters(parseCoords(r[9]),pin.at)<=pin.meters)) return false;
     if($('cat').value&&r[8]!==$('cat').value) return false;
     if(scoreLead(r)<minScore) return false;
-    if($('dedupe-phone').checked&&r[1]){
-      const normP=r[1].replace(/\D/g,'').slice(-9);
-      if(normP){if(seenPhones.has(normP)) return false;seenPhones.add(normP);}
-    }
     if(word){
       const hay=(r.join(' ')+' '+(notes[k]||'')+' '+(tagsMap[k]||'')+' '+state(r)).toLowerCase();
       if(!hay.includes(word)) return false;
+    }
+    if($('dedupe-phone').checked&&r[1]){
+      const ids=splitPhones(r[1]).map(p=>latin(p).replace(/\D/g,'').slice(-9)).filter(Boolean);
+      if(ids.some(i=>seenPhones.has(i))) return false;
+      ids.forEach(i=>seenPhones.add(i));
     }
     return true;
   });
 
   if(sortCol>=0){
-    shown=[...shown].sort((a,b)=>(!a[sortCol]-!b[sortCol]||a[sortCol].localeCompare(b[sortCol]))*sortDir);
+    const val=r=>sortCol===10?scoreLead(r):sortCol===11?STATES.indexOf(state(r)):r[sortCol];
+    shown=[...shown].sort((a,b)=>{
+      const x=val(a),y=val(b);
+      if(x===''||y==='') return (x==='')-(y===''); // blanks always last
+      return (typeof x==='number'?x-y:x.localeCompare(y,undefined,{numeric:true}))*sortDir;
+    });
   }
+  $('head').querySelectorAll('th[data-col]').forEach(th=>th.dataset.dir=+th.dataset.col===sortCol?(sortDir>0?'▲':'▼'):'');
 
   const maxPage=Math.max(0,Math.ceil(shown.length/pageSize)-1);
   if(page>maxPage) page=maxPage;
@@ -629,11 +833,11 @@ function render(forceMapFit=false){
       const td=tr.insertCell();
       if(i===9) return link(td,cell,'Map');
       if(i<1||i>5){td.textContent=cell;return;}
-      for(const part of cell.split(';').map(x=>x.trim()).filter(Boolean)){
+      for(const part of (i===1?splitPhones(cell):cell.split(';').map(x=>x.trim()).filter(Boolean))){
         const line=td.appendChild(document.createElement('div'));
         if(i===1&&state(row)!=='Do not contact') phoneLine(line,part,row);
         else if(i===2&&state(row)!=='Do not contact') link(line,'mailto:'+part,part);
-        else if(/^https?:\/\//i.test(part)) link(line,part,part);
+        else if(i>2&&toURL(i,part)) link(line,toURL(i,part),part);
         else line.textContent=part;
       }
     });
@@ -652,7 +856,7 @@ function render(forceMapFit=false){
       saved[k]=pick.value;
       if(pick.value==='Contacted')dates[k]=today();
       addHist(k,'Status -> '+pick.value);
-      keep();updateStats();renderMap(false);
+      keep();render();
     };
     if(followups[k]){
       const f=stTd.appendChild(document.createElement('div'));
@@ -663,7 +867,7 @@ function render(forceMapFit=false){
     const noteTd=tr.insertCell();
     const note=noteTd.appendChild(document.createElement('input'));
     note.value=notes[k]||'';note.placeholder='Add note';
-    note.oninput=()=>{notes[k]=note.value;keep();};
+    note.oninput=()=>{notes[k]=note.value;keepSoon();};
     if(tagsMap[k]){
       const tg=noteTd.appendChild(document.createElement('div'));
       tg.className='mini';tg.textContent=tagsMap[k];
@@ -673,7 +877,12 @@ function render(forceMapFit=false){
     const btn=actTd.appendChild(document.createElement('button'));
     btn.type='button';btn.className='ghost';btn.textContent='Open';
     btn.onclick=()=>openDrawer(row);
+    [...tr.cells].forEach((td,i)=>{td.dataset.label=i?LABELS[i-1]:'';});
   }
+  const onPage=slice.filter(r=>selected.has(key(r))).length;
+  $('select-all').checked=!!slice.length&&onPage===slice.length;
+  $('select-all').indeterminate=onPage>0&&onPage<slice.length;
+  $('clear-pin').style.display=pin?'':'none';
 
   $('page-info').textContent=shown.length
     ?`Showing ${page*pageSize+1}–${Math.min(shown.length,(page+1)*pageSize)} of ${shown.length} (page ${page+1}/${maxPage+1})`
@@ -719,43 +928,67 @@ function openDrawer(row){
 }
 $('d-close').onclick=()=>{$('drawer').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('drawer').classList.contains('open'))$('d-close').click();});
+function saveDrawer(){
+  const k=activeKey,prev=saved[k]||'New',was=followups[k]||'';
+  saved[k]=$('d-status').value;
+  if($('d-followup').value) followups[k]=$('d-followup').value; else delete followups[k];
+  if($('d-tags').value.trim()) tagsMap[k]=$('d-tags').value.trim(); else delete tagsMap[k];
+  notes[k]=$('d-notes').value;
+  if(saved[k]==='Contacted'&&!dates[k]) dates[k]=today();
+  if((followups[k]||'')!==was) addHist(k,followups[k]?'Follow-up set for '+followups[k]:'Follow-up cleared');
+  if(prev!==saved[k]) addHist(k,'Status -> '+saved[k]);
+}
 $('d-save').onclick=()=>{
   if(!activeKey) return;
-  const prev=saved[activeKey]||'New';
-  saved[activeKey]=$('d-status').value;
-  if($('d-followup').value) followups[activeKey]=$('d-followup').value; else delete followups[activeKey];
-  if($('d-tags').value.trim()) tagsMap[activeKey]=$('d-tags').value.trim(); else delete tagsMap[activeKey];
-  notes[activeKey]=$('d-notes').value;
-  if(saved[activeKey]==='Contacted'&&!dates[activeKey]) dates[activeKey]=today();
-  if(prev!==saved[activeKey]) addHist(activeKey,'Status -> '+saved[activeKey]);
-  else addHist(activeKey,'Updated lead details');
+  saveDrawer();
   keep();render();$('d-close').click();toast('Lead saved');
 };
 $('d-log-call').onclick=()=>{
   if(!activeKey) return;
+  saveDrawer();
   dates[activeKey]=today();
-  if((saved[activeKey]||'New')==='New') saved[activeKey]='Contacted';
+  if(saved[activeKey]==='New') saved[activeKey]='Contacted';
   addHist(activeKey,'Logged phone call');
   $('d-status').value=saved[activeKey];
   keep();renderHist(activeKey);render();toast('Call logged');
 };
+document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{
+  const d=new Date();d.setDate(d.getDate()+Number(b.dataset.days));
+  $('d-followup').value=b.dataset.days?d.toLocaleDateString('en-CA'):'';
+});
 
+function resetView(){
+  beforeCRM=null;pin=null;selected.clear();queue=[];queueIdx=0;page=0;lastBoundsSig='';
+  if(document.querySelector('#quick-chips .active')?.dataset.preset==='crm') document.querySelectorAll('#quick-chips .chip').forEach(b=>b.classList.toggle('active',b.dataset.preset==='all'));
+  fillCategories();syncQueueBar();
+}
 document.querySelectorAll('#quick-chips .chip').forEach(btn=>{
   btn.onclick=()=>{
     document.querySelectorAll('#quick-chips .chip').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
     const p=btn.dataset.preset;
+    if(p==='crm'){snapshotLeads();if(!beforeCRM) beforeCRM=rows;rows=Object.values(leadRows);}
+    else if(beforeCRM){rows=beforeCRM;beforeCRM=null;}
+    if(p==='all'||p==='crm'){
+      for(const id of ['email-only','web-only','dedupe-phone']) $(id).checked=false;
+      $('find').value='';pin=null;
+    }
+    fillCategories();selected.clear();lastBoundsSig='';
     $('phone').checked=p==='hot';
     $('min-score').value=p==='hot'?'70':'0';
     $('no-web').checked=p==='no-web';
     $('due-only').checked=p==='due';
-    $('only').value=p==='pipeline'?'Contacted':'';
+    $('only').value=p==='pipeline'?'pipeline':'';
     page=0;render();
   };
 });
 
-['find','phone','email-only','web-only','no-web','due-only','dedupe-phone','only','cat','min-score','page-size'].forEach(id=>{
-  $(id).addEventListener(id==='find'?'input':'change',()=>{page=0;render();});
+let findTimer=null;
+$('find').addEventListener('input',()=>{clearTimeout(findTimer);findTimer=setTimeout(()=>{page=0;render();},200);});
+$('clear-pin').onclick=()=>{pin=null;lastBoundsSig='';render();};
+$('sort-m').onchange=()=>{const [c,d]=$('sort-m').value.split(':');sortCol=c===''?-1:Number(c);sortDir=Number(d)||1;page=0;render();};
+['phone','email-only','web-only','no-web','due-only','dedupe-phone','only','cat','min-score','page-size'].forEach(id=>{
+  $(id).addEventListener('change',()=>{page=0;render();});
 });
 $('prev-page').onclick=()=>{page=Math.max(0,page-1);render();};
 $('next-page').onclick=()=>{page++;render();};
@@ -781,18 +1014,18 @@ $('apply-bulk').onclick=()=>{
   keep();render();toast('Bulk update applied');
 };
 $('copy-phones').onclick=()=>{
-  const list=[...new Set(rows.filter(r=>selected.has(key(r))&&r[1]).map(r=>r[1]))];
+  const list=[...new Set(rows.filter(r=>selected.has(key(r))&&r[1]&&state(r)!=='Do not contact').map(r=>r[1]))];
   navigator.clipboard?.writeText(list.join('\n'));
   toast(`Copied ${list.length} phones`);
 };
 $('copy-emails').onclick=()=>{
-  const list=[...new Set(rows.filter(r=>selected.has(key(r))&&r[2]).map(r=>r[2]))];
+  const list=[...new Set(rows.filter(r=>selected.has(key(r))&&r[2]&&state(r)!=='Do not contact').map(r=>r[2]))];
   navigator.clipboard?.writeText(list.join('\n'));
   toast(`Copied ${list.length} emails`);
 };
 $('clear-data').onclick=()=>{
   if(!confirm('Clear all saved lead statuses, follow-ups, tags, notes, and history?')) return;
-  saved={};notes={};dates={};followups={};tagsMap={};historyMap={};selected.clear();queue=[];keep();render();toast('CRM data cleared');
+  saved={};notes={};dates={};followups={};tagsMap={};historyMap={};leadRows={};if(beforeCRM){rows=beforeCRM;beforeCRM=null;fillCategories();}selected.clear();queue=[];syncQueueBar();keep();render();toast('CRM data cleared');
 };
 
 function setView(mode){
@@ -802,6 +1035,8 @@ function setView(mode){
   $('table-wrap').style.display=mode==='map'?'none':'';
   $('map').style.display=mode==='table'?'none':'block';
   $('map').style.height=mode==='split'?'300px':'450px';
+  $('map-note').style.display=mode!=='table'&&location.protocol==='file:'?'block':'none';
+  if(mode!=='table'&&!window.L) toast('Map library could not load. Check your connection.');
   renderMap(true);
 }
 $('view-table').onclick=()=>setView('table');
@@ -818,10 +1053,12 @@ $('toggle-camp').onclick=()=>{
 
 const hSel=$('head').appendChild(document.createElement('th'));
 hSel.textContent='✓';
-[...HEAD,'Score','Status','Notes',''].forEach((label,i)=>{
+const LABELS=[...HEAD,'Score','Status','Notes',''];
+LABELS.forEach((label,i)=>{
   const th=$('head').appendChild(document.createElement('th'));
   th.textContent=label;
-  if(i>8) return;
+  if(i>11) return;
+  th.dataset.col=i;
   th.onclick=()=>{
     if(sortCol===i) sortDir*=-1; else {sortCol=i;sortDir=1;}
     render();
@@ -849,31 +1086,15 @@ function overtureRows(geo){
   return out;
 }
 
-function addRows(extra){
-  const norm=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-  const at=r=>r[9].split('#map=18/')[1].split('/').map(Number);
-  const index=new Map();
-  const put=r=>{const k=norm(r[0]);if(!index.has(k))index.set(k,[]);index.get(k).push(r);};
-  rows.forEach(put);
-  let added=0,filled=0;
-  for(const row of extra){
-    const [a,b]=at(row);
-    const old=(index.get(norm(row[0]))||[]).find(r=>{const [c,d]=at(r);return Math.abs(a-c)<.0015&&Math.abs(b-d)<.0015;});
-    if(!old){rows.push(row);put(row);added++;continue;}
-    let changed=false;
-    old.forEach((v,i)=>{if(!v&&row[i]){old[i]=row[i];changed=true;}});
-    if(changed) filled++;
-  }
-  return {added,filled};
-}
-
 $('file').onchange=async e=>{
   const file=e.target.files[0];if(!file) return;
   try{
     const extra=overtureRows(JSON.parse(await file.text()));
     if(!extra.length) throw new Error('no places were found in that file.');
-    const {added,filled}=addRows(extra);
-    fillCategories();page=0;render(true);
+    if(beforeCRM) rows=beforeCRM;
+    beforeCRM=null;
+    const {added,filled}=mergeInto(rows,extra);
+    resetView();render(true);keep();saveResults();
     $('status').textContent=`Added ${added} businesses and enriched ${filled}.`;
   }catch(err){$('status').textContent='Import failed: '+err.message;}
   e.target.value='';
@@ -885,13 +1106,13 @@ function toRows(elements){
     const t=x.tags||{},c=x.center||x;
     const all=(...names)=>[...new Set(names.map(n=>t[n]).filter(Boolean))];
     const first=(...names)=>all(...names)[0]||'';
-    const phone=all('phone','contact:phone','mobile','contact:mobile','contact:whatsapp').join('; ');
+    const phone=uniquePhones(all('phone','contact:phone','mobile','contact:mobile','contact:whatsapp'));
     const name=first('name','name:en','name:ar','brand','operator')||(phone?'(unnamed)':'');
     if(!name) continue;
     const row=[name,phone,first('email','contact:email'),first('website','contact:website','url'),
       first('contact:facebook','facebook'),first('contact:instagram','instagram'),first('opening_hours'),
       ['addr:housenumber','addr:street','addr:place','addr:suburb','addr:district','addr:city','addr:postcode'].map(n=>t[n]).filter(Boolean).join(' '),
-      first('shop','amenity','office','craft','tourism','healthcare','leisure'),mapURL(c.lat,c.lon)];
+      ['shop','amenity','office','craft','tourism','healthcare','leisure'].filter(n=>t[n]).map(n=>t[n]==='yes'?n:t[n])[0]||'',mapURL(c.lat,c.lon)];
     const id=name.toLowerCase()+'|'+c.lat.toFixed(3)+'|'+c.lon.toFixed(3);
     const old=found.get(id);
     if(old) old.forEach((v,i)=>{if(!v)old[i]=row[i];});
@@ -903,6 +1124,7 @@ function toRows(elements){
 async function getJSON(url,opts={},timeoutMs=25000){
   const ctrl=new AbortController();
   const onAbort=()=>ctrl.abort();
+  if(opts.signal?.aborted) ctrl.abort();
   opts.signal?.addEventListener('abort',onAbort,{once:true});
   const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
   try{
@@ -917,20 +1139,41 @@ async function getJSON(url,opts={},timeoutMs=25000){
 
 async function geocodeCity(q,signal){
   try{
-    const geo=await getJSON('https://photon.komoot.io/api/?limit=1&q='+encodeURIComponent(q),{signal},12000);
-    const place=geo.features?.[0];
+    const geo=await getJSON('https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(q),{signal},12000);
+    const list=geo.features||[];
+    const place=list.find(f=>['place','boundary'].includes(f.properties?.osm_key))||list[0];
     if(place){
       const p=place.properties,[lon,lat]=place.geometry.coordinates;
       const [west,north,east,south]=p.extent||[lon-.05,lat+.05,lon+.05,lat-.05];
-      return {name:p.name,country:p.country,lat,lon,bbox:[west,north,east,south]};
+      return {name:p.name,country:p.country,countrycode:p.countrycode,lat,lon,bbox:[west,north,east,south]};
     }
   }catch(e){if(signal?.aborted) throw e;}
-  const nom=await getJSON('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q),{signal},12000);
+  const nom=await getJSON('https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&q='+encodeURIComponent(q),{signal},12000);
   const hit=nom?.[0];
   if(!hit) return null;
   const [south,north,west,east]=hit.boundingbox.map(Number);
-  return {name:hit.display_name.split(',')[0],country:'',lat:Number(hit.lat),lon:Number(hit.lon),bbox:[west,north,east,south]};
+  return {name:hit.display_name.split(',')[0],country:'',countrycode:hit.address?.country_code,lat:Number(hit.lat),lon:Number(hit.lon),bbox:[west,north,east,south]};
 }
+function getViewportBbox(m){
+  const b=m.getBounds();
+  return [b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(n=>Number(n).toFixed(4)).join(',');
+}
+function fromBbox(name,text,countrycode){
+  const [west,south,east,north]=text.split(',').map(Number);
+  return {name,country:'',countrycode,lat:(south+north)/2,lon:(west+east)/2,bbox:[west,north,east,south]};
+}
+async function resolveArea(signal){
+  const area=$('area').value;
+  if(area==='map'){
+    if(!map||getComputedStyle($('map')).display==='none') throw new Error('open the Map view first and move it over the area you want.');
+    return fromBbox('the map view',getViewportBbox(map),'');
+  }
+  if(area) return fromBbox($('area').selectedOptions[0].textContent,area,'EG');
+  const place=await geocodeCity($('city').value.trim(),signal);
+  if(!place) throw new Error('city not found. Try adding the country name.');
+  return place;
+}
+const buildOvertureCli=bbox=>`"%USERPROFILE%\\.local\\bin\\uvx.exe" --python 3.13 overturemaps download --bbox=${bbox} -f geojson --type=place -o "%USERPROFILE%\\Downloads\\places.geojson"`;
 
 async function queryOverpass(query,signal){
   const mode=$('mirror').value;
@@ -939,7 +1182,9 @@ async function queryOverpass(query,signal){
   for(const url of targets){
     try{
       $('status').textContent=`Querying ${new URL(url).hostname}…`;
-      return await getJSON(url,{method:'POST',body:new URLSearchParams({data:query}),signal},35000);
+      const data=await getJSON(url,{method:'POST',body:new URLSearchParams({data:query}),signal},75000);
+      if(data.remark&&!(data.elements||[]).length) throw new Error('server timed out, try a smaller area');
+      return data;
     }catch(err){
       if(signal?.aborted) throw err;
       lastErr=err;
@@ -953,46 +1198,101 @@ $('copy-cmd').onclick=()=>{navigator.clipboard?.writeText($('cmd').textContent);
 
 $('f').onsubmit=async e=>{
   e.preventDefault();
-  abortCtrl=new AbortController();
+  if(abortCtrl){toast('A search is already running.');return;}
+  const ctrl=abortCtrl=new AbortController();
   $('go').disabled=true;$('cancel').disabled=false;
-  rows=[];selected.clear();queue=[];queueIdx=0;page=0;lastBoundsSig='';
-  fillCategories();syncQueueBar();render();
-  $('status').textContent='Geocoding city…';
   try{
-    const place=await geocodeCity($('city').value.trim(),abortCtrl.signal);
-    if(!place) throw new Error('city not found. Try adding the country name.');
-    const {lon,lat,bbox:[west,north,east,south]}=place;
+    const filterSpec=$('type').value==='__CUSTOM__'?$('custom-tag').value.trim():$('type').value;
+    if(!filterSpec) throw new Error('enter a custom OSM filter like shop=pet.');
+    const filters=filterSpec.split(/\s+/);
+    if(!filters.every(f=>/^[\w:]+(=[\w:|\-]+)?$/.test(f))) throw new Error('filter must look like shop=pet or amenity=spa|cafe.');
+    $('status').textContent='Finding the area…';
+    const place=await resolveArea(ctrl.signal);
+    const {lat,bbox:[west,north,east,south]}=place;
     const km=Number($('km').value)||0;
     const dy=km/111,dx=dy/Math.max(.2,Math.cos(lat*Math.PI/180));
     const box=[south-dy,west-dx,north+dy,east+dx].join(',');
-    const area=[west-dx,south-dy,east+dx,north+dy].map(v=>v.toFixed(4)).join(',');
-    $('cmd').textContent=`"%USERPROFILE%\\.local\\bin\\uvx.exe" --python 3.13 overturemaps download --bbox=${area} -f geojson --type=place -o "%USERPROFILE%\\Downloads\\places.geojson"`;
-    const filterSpec=$('type').value==='__CUSTOM__'?$('custom-tag').value.trim():$('type').value;
-    if(!filterSpec) throw new Error('enter a custom OSM filter like shop=pet.');
-    const parts=filterSpec.split(/\s+/).map(f=>{
+    $('cmd').textContent=buildOvertureCli([west-dx,south-dy,east+dx,north+dy].map(v=>v.toFixed(4)).join(','));
+    const parts=filters.map(f=>{
       const [k,v]=f.split('=');
       return `nwr["${k}"${v?`~"^(${v})$"`:''}](${box});`;
     });
-    const query=`[out:json][timeout:25];(${parts.join('')});out center ${LIMIT};`;
-    const data=await queryOverpass(query,abortCtrl.signal);
-    rows=toRows(data.elements||[]);
-    const label=$('type').selectedOptions[0]?.textContent||'Type';
-    recentSearches=[
-      {city:$('city').value.trim(),type:$('type').value,custom:$('custom-tag').value.trim(),km:$('km').value,label},
-      ...recentSearches.filter(x=>!(x.city.toLowerCase()===$('city').value.trim().toLowerCase()&&x.type===$('type').value&&x.km===$('km').value))
-    ].slice(0,8);
-    keep();renderRecent();
-    fillCategories();render(true);
-    const note=data.remark?' Server stopped early; try a smaller area.':(data.elements||[]).length>=LIMIT?' Hit result limit.':'';
-    $('status').textContent=`${rows.length} businesses around ${[place.name,place.country].filter(Boolean).join(', ')}, ${rows.filter(r=>r[1]).length} with phone.${note}`;
+    const data=await queryOverpass(`[out:json][timeout:60];(${parts.join('')});out center ${LIMIT};`,ctrl.signal);
+    const found=[];
+    mergeInto(found,toRows(data.elements||[]));
+    // only now replace what is on screen, so a failed search loses nothing
+    rows=found;lastPlace={lat:place.lat,lon:place.lon};resetView();
+    const dial=DIAL[String(place.countrycode||'').toUpperCase()];
+    if(dial&&dial!==ccCode()){$('cc').value=dial;store('wa_cc',dial);toast('Country code set to '+dial);}
+    const now={city:$('area').value?'':$('city').value.trim(),area:$('area').value==='map'?'':$('area').value,type:$('type').value,custom:$('custom-tag').value.trim(),km:$('km').value,label:$('type').selectedOptions[0]?.textContent||'Type'};
+    if(now.area) now.city=place.name;
+    if($('area').value==='map') now.city='';
+    if(now.city){
+      const same=x=>x.city.toLowerCase()===now.city.toLowerCase()&&x.type===now.type&&x.km===now.km&&(x.area||'')===now.area&&(x.custom||'')===now.custom;
+      recentSearches=[now,...recentSearches.filter(x=>!same(x))].slice(0,8);
+    }
+    keep();saveResults();renderRecent();render(true);
+    const note=data.remark?' Server stopped early; try a smaller area.':(data.elements||[]).length>=LIMIT?' Hit result limit; try a smaller area.':'';
+    $('status').textContent=`${rows.length} businesses in ${[place.name,place.country].filter(Boolean).join(', ')}, ${rows.filter(r=>r[1]).length} with phone.${note}`;
   }catch(err){
-    $('status').textContent=abortCtrl?.signal?.aborted?'Search cancelled.':'Search failed: '+err.message;
+    const kept=rows.length?' Previous results are still shown.':'';
+    $('status').textContent=(ctrl.signal.aborted?'Search cancelled.':'Search failed: '+err.message)+kept;
   }finally{
     $('go').disabled=false;$('cancel').disabled=true;abortCtrl=null;
   }
 };
 
-const exportRows=()=>shown.length?shown:rows;
+/* ---------- add one business by name ---------- */
+async function lookupPlaceByName(name,city,near){
+  let url='https://photon.komoot.io/api/?limit=8&q='+encodeURIComponent(near?name:`${name}, ${city}`);
+  if(near) url+=`&lat=${near.lat}&lon=${near.lon}`;
+  const data=await getJSON(url,{},12000);
+  return (data.features||[]).filter(f=>['shop','amenity','office','craft','tourism','healthcare','leisure'].includes(f.properties?.osm_key));
+}
+$('one-go').onclick=async()=>{
+  const name=$('one-name').value.trim(),city=$('city').value.trim();
+  if(!name) return;
+  if(!city&&!lastPlace){toast('Enter a city or run a search first.');return;}
+  $('one-go').disabled=true;$('status').textContent=`Looking for ${name}…`;
+  try{
+    const typed=city&&!$('area').value?await geocodeCity(city):null;
+    const near=typed||lastPlace;
+    const hits=(await lookupPlaceByName(name,city,near)).filter(h=>!near||distanceMeters([near.lat,near.lon],[h.geometry.coordinates[1],h.geometry.coordinates[0]])<=50000);
+    if(!hits.length) throw new Error('no business with that name was found there.');
+    const kind={N:'node',W:'way',R:'relation'};
+    let found=[];
+    try{ // fetch full OSM tags (phone, website…) for the matches
+      const ids=hits.map(h=>`${kind[h.properties.osm_type]}(${h.properties.osm_id});`).join('');
+      found=toRows((await queryOverpass(`[out:json][timeout:25];(${ids});out center;`)).elements||[]);
+    }catch{}
+    if(!found.length) found=hits.map(h=>{
+      const p=h.properties,[lon,lat]=h.geometry.coordinates;
+      return [p.name||name,'','','','','','',[p.housenumber,p.street,p.city].filter(Boolean).join(' '),p.osm_value||'',mapURL(lat,lon)];
+    });
+    if(beforeCRM) rows=beforeCRM;
+    beforeCRM=null;
+    const {added,filled}=mergeInto(rows,found);
+    resetView();render(true);keep();saveResults();
+    $('one-name').value='';
+    $('status').textContent=`Found ${found.length}: added ${added}, updated ${filled}.`;
+  }catch(err){$('status').textContent='Lookup failed: '+err.message;}
+  finally{$('one-go').disabled=false;}
+};
+$('one-name').addEventListener('keydown',e=>{if(e.key==='Enter') $('one-go').click();});
+
+// ticked rows if any, otherwise what the filters show
+const exportRows=()=>selected.size?rows.filter(r=>selected.has(key(r))):shown;
+function download(data,type,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type}));
+  a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+const nothing=()=>{
+  if(!exportRows().length){toast('Nothing to export with these filters.');return true;}
+  if(selected.size) toast(`Exporting ${exportRows().length} ticked rows`);
+  return false;
+};
 const tableData=()=>{
   const src=exportRows();
   return [[...HEAD,'Score','Status','Contacted on','Follow-up','Tags','Notes'],
@@ -1001,23 +1301,29 @@ const tableData=()=>{
 
 $('xlsx').onclick=()=>{
   if(!window.XLSX){$('status').textContent='Excel library unavailable (offline/blocked CDN). Use CSV, vCard, or Backup JSON.';return;}
+  if(nothing()) return;
   const ws=XLSX.utils.aoa_to_sheet(tableData());
+  ws['!cols']=[28,20,24,28,24,24,20,32,16,30,7,14,13,12,18,40].map(wch=>({wch}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Businesses');
-  XLSX.writeFile(wb,'businesses-v11.xlsx');
+  XLSX.writeFile(wb,'businesses-v12.xlsx');
 };
 $('csv').onclick=()=>{
-  const clean=c=>'"'+(/^[=+\-@]/.test(String(c))?"'":'')+String(c).replace(/"/g,'""')+'"';
-  const text='\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n');
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
-  a.download='businesses-v11.csv';a.click();
+  if(nothing()) return;
+  const clean=c=>{
+    let v=String(c);
+    if(/^\+[\d\s().;\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v; // keep phones as text in Excel
+    else if(/^[=+\-@\t\r]/.test(v)) v="'"+v; // block formula injection
+    return '"'+v.replace(/"/g,'""')+'"';
+  };
+  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v12.csv');
 };
 $('vcf').onclick=()=>{
-  const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
+  const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
+  if(nothing()) return;
   const cards=exportRows().map(r=>{
-    const phones=(r[1]||'').split(';').map(x=>x.trim()).filter(Boolean);
-    const lines=['BEGIN:VCARD','VERSION:3.0','FN:'+escV(r[0]),'ORG:'+escV(r[0])];
+    const phones=splitPhones(r[1]);
+    const lines=['BEGIN:VCARD','VERSION:3.0','N:;'+escV(r[0])+';;;','FN:'+escV(r[0]),'ORG:'+escV(r[0])];
     phones.forEach(p=>lines.push('TEL;TYPE=WORK,VOICE:'+escV(p)));
     if(r[2]) lines.push('EMAIL:'+escV(r[2].split(';')[0].trim()));
     if(r[3]) lines.push('URL:'+escV(r[3].split(';')[0].trim()));
@@ -1027,21 +1333,25 @@ $('vcf').onclick=()=>{
     lines.push('END:VCARD');
     return lines.join('\r\n');
   });
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([cards.join('\r\n')],{type:'text/vcard'}));
-  a.download='leads-v11.vcf';a.click();
+  download(cards.join('\r\n'),'text/vcard','leads-v12.vcf');
   toast(`Exported ${cards.length} contacts`);
 };
 $('json-exp').onclick=()=>{
-  const blob=new Blob([JSON.stringify({rows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns},null,2)],{type:'application/json'});
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download='leads-backup-v11.json';a.click();
+  snapshotLeads();
+  const templates={msg:load('wa_msg'),msg2:load('wa_msg2'),msg3:load('wa_msg3')};
+  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v12.json');
 };
+const cleanRows=list=>(Array.isArray(list)?list:[])
+  .filter(r=>Array.isArray(r)&&r.length===10&&String(r[9]).startsWith('https://www.openstreetmap.org/?mlat='))
+  .map(r=>r.map(v=>String(v??'')));
 $('json-imp').onchange=async e=>{
   const f=e.target.files[0];if(!f) return;
   try{
     const d=JSON.parse(await f.text());
-    if(Array.isArray(d.rows)) rows=d.rows;
+    if(!d||typeof d!=='object') throw new Error();
+    if(beforeCRM) rows=beforeCRM;
+    if(Array.isArray(d.rows)) rows=cleanRows(d.rows);
+    for(const r of cleanRows(Object.values(d.leadRows||{}))) leadRows[key(r)]=r;
     saved={...saved,...(d.saved||{})};
     notes={...notes,...(d.notes||{})};
     dates={...dates,...(d.dates||{})};
@@ -1049,155 +1359,35 @@ $('json-imp').onchange=async e=>{
     tagsMap={...tagsMap,...(d.tagsMap||{})};
     historyMap={...historyMap,...(d.historyMap||{})};
     if(Array.isArray(d.recentSearches)) recentSearches=d.recentSearches.slice(0,8);
-    if(Array.isArray(d.campaigns)) campaigns=d.campaigns.slice(0,12);
-    keep();renderRecent();renderCampaigns();fillCategories();render(true);
+    if(Array.isArray(d.campaigns)) campaigns=d.campaigns.slice(0,12).map(c=>({name:String(c.name||'Campaign'),savedAt:c.savedAt,rows:cleanRows(c.rows)}));
+    for(const [slot,text] of Object.entries(d.templates||{})) if(/^msg[23]?$/.test(slot)&&text) store('wa_'+slot,String(text));
+    $('msg').value=load('wa_'+$('slot').value);
+    if(d.cc){$('cc').value=String(d.cc);store('wa_cc',$('cc').value);}
+    resetView();keep();saveCampaigns();saveResults();renderRecent();renderCampaigns();render(true);
     $('status').textContent='Backup restored.';
   }catch{ $('status').textContent='Invalid backup JSON.'; }
   e.target.value='';
 };
-  async function lookupPlaceByName(name, city = "Cairo, Egypt") {
-  const q = encodeURIComponent(`${name}, ${city}`);
-  const res = await fetch(`https://photon.komoot.io/api/?q=${q}&limit=5`);
-  const data = await res.json();
 
-  return (data.features || []).map((f) => {
-    const [lon, lat] = f.geometry?.coordinates || [];
-    const p = f.properties || {};
-    return {
-      name: p.name || name,
-      category: p.osm_value || p.osm_key || "place",
-      address: [p.street, p.city, p.country].filter(Boolean).join(", "),
-      lat,
-      lon,
-      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        `${p.name || name} ${p.city || city}`
-      )}`,
-    };
-  });
-}
-</script
-  function normalizePhoneEG(phone = "") {
-  const digits = String(phone).replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("20") && digits.length >= 12) return digits;
-  if (digits.startsWith("0") && digits.length === 11) return "2" + digits;
-  return digits;
-}
-
-function extractFbId(url = "") {
-  const m = String(url).match(/facebook\.com\/(?:profile\.php\?id=)?(\d{6,})/);
-  return m ? m[1] : "";
-}
-
-function distanceMeters(a, b) {
-  if (!a?.lat || !a?.lon || !b?.lat || !b?.lon) return Infinity;
-  const R = 6371000;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLon = toRad(b.lon - a.lon);
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
-}
-
-function mergeLeadRecord(target, incoming) {
-  const fields = ["phone", "email", "website", "facebook", "instagram", "hours", "address", "category"];
-  for (const k of fields) {
-    const val = (incoming[k] || "").trim();
-    if (!val || val.includes("<<not-applicable>>")) continue;
-    if (!target[k] || target[k].includes("<<not-applicable>>")) {
-      target[k] = val;
+/* ---------- startup: restore the last session ---------- */
+(async()=>{
+  try{
+    const stored=await idb.get('campaigns'),legacy=load('savedCampaigns'),seen=new Set();
+    campaigns=[...(legacy?campaigns:[]),...(Array.isArray(stored)?stored:[])]
+      .filter(c=>{const id=c.name+'|'+c.savedAt;return !seen.has(id)&&seen.add(id);}).slice(0,12);
+    if(legacy) await saveCampaigns();
+    const last=await idb.get('lastRows');
+    if(!rows.length&&Array.isArray(last)&&last.length){
+      rows=last;fillCategories();
+      $('status').textContent=`Restored ${rows.length} businesses from your last session.`;
     }
-  }
-  target.score = Math.max(Number(target.score || 0), Number(incoming.score || 0));
-  target.tags = Array.from(new Set([...(target.tags || []), ...(incoming.tags || [])]));
-  if (incoming.notes && !target.notes?.includes(incoming.notes)) {
-    target.notes = [target.notes, incoming.notes].filter(Boolean).join(" | ");
-  }
-  return target;
-}
-
-function dedupeAndMergeLeads(leads) {
-  const kept = [];
-  let mergedCount = 0;
-
-  for (const raw of leads) {
-    const pKey = normalizePhoneEG(raw.phone);
-    const fbKey = extractFbId(raw.facebook || raw.website);
-    const nameKey = String(raw.name || "").trim().toLowerCase();
-
-    const match = kept.find((k) => {
-      const kp = normalizePhoneEG(k.phone);
-      const kfb = extractFbId(k.facebook || k.website);
-      const kname = String(k.name || "").trim().toLowerCase();
-      if (pKey && pKey.length >= 11 && kp === pKey) return true;
-      if (fbKey && kfb === fbKey) return true;
-      if (nameKey && kname === nameKey && distanceMeters(k, raw) <= 150) return true;
-      return false;
-    });
-
-    if (match) {
-      mergeLeadRecord(match, raw);
-      mergedCount += 1;
-    } else {
-      kept.push({ ...raw });
-    }
-  }
-  return { leads: kept, mergedCount };
-}
-  const BBOX_PRESETS = {
-  "Shibin El Qanater / Kafr Shebeen": "31.2200,30.2400,31.4200,30.3800",
-  "New Cairo (5th Settlement)": "31.3800,29.9600,31.5600,30.0900",
-  "Greater Cairo": "31.1200,29.9200,31.5800,30.2200",
-};
-
-function buildOvertureCli(bboxStr) {
-  return `"%USERPROFILE%\\.local\\bin\\uvx.exe" --python 3.13 overturemaps download --bbox=${bboxStr} -f geojson --type=place -o "%USERPROFILE%\\Downloads\\places.geojson"`;
-}
-
-function getViewportBbox(leafletMap) {
-  const b = leafletMap.getBounds();
-  const fmt = (n) => Number(n).toFixed(4);
-  return `${fmt(b.getWest())},${fmt(b.getSouth())},${fmt(b.getEast())},${fmt(b.getNorth())}`;
-}const WA_STORAGE_KEY = "lbf_v11_wa_log";
-
-function getTodayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function canSendWa(dailyLimit = 40, cooldownMs = 4000) {
-  const state = JSON.parse(localStorage.getItem(WA_STORAGE_KEY) || "{}");
-  const today = getTodayKey();
-  const count = state.date === today ? state.count || 0 : 0;
-  const elapsed = Date.now() - (state.lastSentAt || 0);
-  return {
-    allowed: count < dailyLimit && elapsed >= cooldownMs,
-    remaining: Math.max(0, dailyLimit - count),
-    waitSeconds: Math.max(0, Math.ceil((cooldownMs - elapsed) / 1000)),
-  };
-}
-
-function recordWaLaunch(countryCode = "20", phone = "") {
-  const normalized = normalizePhoneEG(phone);
-  if (!normalized || normalized.length < 11) return null; // skip truncated numbers
-  const full = normalized.startsWith(countryCode) ? normalized : `${countryCode}${normalized}`;
-
-  const state = JSON.parse(localStorage.getItem(WA_STORAGE_KEY) || "{}");
-  const today = getTodayKey();
-  const count = state.date === today ? (state.count || 0) + 1 : 1;
-  localStorage.setItem(WA_STORAGE_KEY, JSON.stringify({ date: today, count, lastSentAt: Date.now() }));
-  return full;
-}
-
-function scheduleFollowUp(lead, days) {
-  const d = new Date();
-  d.setDate(d.getDate() + Number(days));
-  lead.followUpDate = d.toISOString().slice(0, 10);
-  lead.activity = [...(lead.activity || []), `Follow-up +${days}d (${lead.followUpDate})`];
-  return lead;
-}
-  
-  
+  }catch{}
+  // make leads tracked in older versions show up under "My saved leads"
+  for(const c of campaigns) for(const r of c.rows) if(hasCRM(key(r))) leadRows[key(r)]=r;
+  snapshotLeads();renderCampaigns();render(true);
+  const due=Object.keys(leadRows).filter(k=>followups[k]&&followups[k]<=today()&&saved[k]!=='Do not contact').length;
+  if(due) toast(`${due} follow-up(s) due. See "My saved leads".`);
+})();
+</script>
 </body>
 </html>
