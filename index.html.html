@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local business finder v11</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10201c;--card:#182d27;--ink:#e3efeb;--muted:#9cb6ae;--line:#365048;--go:#4fc3a6;--soft:#203a32;--warn:#e5a95c;--bad:#f07a6e}}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:1520px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{margin:0;font-size:26px}
+.sub{color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+input,select,textarea,button{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+input[type="text"],input[type="search"]{flex:1;min-width:180px}
+button{cursor:pointer;background:var(--go);color:var(--bg);border-color:var(--go);font-weight:600}
+button.ghost{background:transparent;color:var(--ink)}
+button.active{background:var(--soft);color:var(--go);border-color:var(--go)}
+button:disabled{opacity:.45;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:12px;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{padding:4px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:500}
+.chip.active{background:var(--go);color:var(--bg);border-color:var(--go)}
+.queue-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:8px;border:1px solid var(--go);background:color-mix(in srgb,var(--go) 10%,var(--card));margin-bottom:12px}
+.queue-bar.open{display:flex}
+#map{height:430px;border-radius:8px;border:1px solid var(--line);display:none;margin-bottom:12px}
+.table{overflow:auto;max-height:620px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+table{width:100%;min-width:1440px;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{position:sticky;top:0;background:var(--soft);cursor:pointer;z-index:2;user-select:none}
+tr.selected{background:color-mix(in srgb,var(--go) 10%,transparent)}
+tr.queued{outline:2px solid var(--go);outline-offset:-2px}
+td a{color:var(--go)}
+.pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11.5px;background:var(--soft);color:var(--ink)}
+.pill.ok{background:color-mix(in srgb,var(--go) 18%,transparent);color:var(--go)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.drawer{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;justify-content:flex-end;z-index:999}
+.drawer.open{display:flex}
+.drawer-card{width:min(500px,100%);height:100%;background:var(--card);padding:20px;overflow:auto;border-left:1px solid var(--line)}
+.drawer-card h2{margin:0 0 8px}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.mini{font-size:12px;color:var(--muted)}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hist{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:5px}
+.hist li{font-size:12px;padding:6px 8px;border-radius:6px;background:var(--soft)}
+.recent{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.bars{display:grid;gap:6px;margin-top:8px}
+.bar-row{display:grid;grid-template-columns:130px 1fr 72px;gap:8px;align-items:center;font-size:12px}
+.bar-track{height:8px;border-radius:999px;background:var(--soft);overflow:hidden}
+.bar-fill{height:100%;background:var(--go)}
+.popup-btn{margin-top:6px;padding:4px 8px;font-size:12px}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:1200}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Local business finder <span class="pill ok">v11</span></h1>
+      <div class="sub">Auto-failover Overpass, Nominatim fallback, saved campaigns, vCard/CSV/Excel/JSON exports, WA queue &amp; CRM.</div>
+    </div>
+    <div class="bar">
+      <button id="view-table" type="button" class="active">Table</button>
+      <button id="view-map" type="button" class="ghost">Map</button>
+      <button id="view-split" type="button" class="ghost">Split</button>
+      <button id="toggle-pipe" type="button" class="ghost">Pipeline</button>
+      <button id="toggle-camp" type="button" class="ghost">Campaigns</button>
+    </div>
+  </header>
+
+  <div class="recent" id="recent-searches" aria-label="Recent searches"></div>
+
+  <form id="f" class="row">
+    <input id="city" type="text" required placeholder="City, country (e.g. Cairo, Egypt)" aria-label="City">
+    <select id="type" aria-label="Business type"></select>
+    <input id="custom-tag" type="text" style="flex:none;width:190px;display:none" placeholder="e.g. shop=pet amenity=spa" aria-label="Custom OSM filter">
+    <select id="km" aria-label="Search area">
+      <option value="0">City area</option>
+      <option value="10">+10 km around</option>
+      <option value="25">+25 km around</option>
+    </select>
+    <select id="mirror" aria-label="Overpass server">
+      <option value="auto">Overpass: Auto failover</option>
+      <option value="https://overpass-api.de/api/interpreter">Overpass: Main (DE)</option>
+      <option value="https://overpass.kumi.systems/api/interpreter">Overpass: Kumi</option>
+      <option value="https://maps.mail.ru/osm/tools/overpass/api/interpreter">Overpass: Mail.ru</option>
+    </select>
+    <button id="go">Search</button>
+    <button id="cancel" type="button" class="ghost" disabled>Cancel</button>
+    <button id="xlsx" type="button" disabled>Excel</button>
+    <button id="csv" type="button" disabled>CSV</button>
+    <button id="vcf" type="button" disabled>vCard</button>
+    <button id="json-exp" type="button" disabled>Backup JSON</button>
+    <label class="button ghost" style="display:inline-flex;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:7px;cursor:pointer">
+      Restore JSON <input id="json-imp" type="file" accept=".json" hidden>
+    </label>
+  </form>
+
+  <p id="status" role="status">Enter a city and choose a business type.</p>
+
+  <div class="panel" id="camp-panel" style="display:none">
+    <div class="row" style="margin-bottom:6px;align-items:center">
+      <strong>Saved campaigns</strong>
+      <input id="camp-name" type="text" placeholder="Campaign name (e.g. Cairo Cafés Q1)" aria-label="Campaign name">
+      <button id="save-camp" type="button" disabled>Save current results</button>
+    </div>
+    <div class="row" id="camp-list" style="margin-bottom:0"></div>
+  </div>
+
+  <div class="panel" id="pipe-panel" style="display:none">
+    <div class="bar" style="justify-content:space-between">
+      <strong>Pipeline &amp; category breakdown</strong>
+      <span class="mini" id="pipe-summary"></span>
+    </div>
+    <div class="bars" id="pipe-bars"></div>
+  </div>
+
+  <div class="queue-bar" id="queue-bar">
+    <div>
+      <strong id="q-title">Assisted Queue</strong>
+      <div class="mini" id="q-sub">Select leads or start from filtered rows.</div>
+    </div>
+    <div class="bar">
+      <button id="q-open-wa" type="button">Open WhatsApp &amp; log</button>
+      <button id="q-copy-msg" type="button" class="ghost">Copy message</button>
+      <button id="q-skip" type="button" class="ghost">Skip</button>
+      <button id="q-stop" type="button" class="ghost">Stop</button>
+    </div>
+  </div>
+
+  <div class="stats" id="stats">
+    <div class="stat"><b id="s-total">0</b><span>Total loaded</span></div>
+    <div class="stat"><b id="s-shown">0</b><span>Filtered</span></div>
+    <div class="stat"><b id="s-phone">0</b><span>With phone</span></div>
+    <div class="stat"><b id="s-web">0</b><span>With website/social</span></div>
+    <div class="stat"><b id="s-contacted">0</b><span>Contacted / active</span></div>
+    <div class="stat"><b id="s-followup">0</b><span>Follow-ups due</span></div>
+    <div class="stat"><b id="s-avg">0</b><span>Avg score</span></div>
+  </div>
+
+  <div class="panel">
+    <div class="chips" id="quick-chips">
+      <button type="button" class="chip active" data-preset="all">All leads</button>
+      <button type="button" class="chip" data-preset="hot">Hot (70+ &amp; phone)</button>
+      <button type="button" class="chip" data-preset="no-web">Needs website</button>
+      <button type="button" class="chip" data-preset="due">Follow-up due</button>
+      <button type="button" class="chip" data-preset="pipeline">In pipeline</button>
+    </div>
+
+    <div class="row" style="margin-bottom:8px">
+      <input id="find" type="search" placeholder="Filter by name, address, phone, note, tag, category…" aria-label="Filter results">
+      <label style="align-self:center"><input id="phone" type="checkbox"> Phone</label>
+      <label style="align-self:center"><input id="email-only" type="checkbox"> Email</label>
+      <label style="align-self:center"><input id="web-only" type="checkbox"> Web/Social</label>
+      <label style="align-self:center"><input id="no-web" type="checkbox"> Missing site</label>
+      <label style="align-self:center"><input id="due-only" type="checkbox"> Due</label>
+      <label style="align-self:center"><input id="dedupe-phone" type="checkbox"> Unique phone</label>
+      <select id="cat" aria-label="Filter by category"><option value="">All categories</option></select>
+      <select id="only" aria-label="Filter by status"><option value="">All statuses</option></select>
+      <select id="min-score" aria-label="Minimum outreach score">
+        <option value="0">Any score</option>
+        <option value="40">Score 40+</option>
+        <option value="70">Score 70+</option>
+      </select>
+    </div>
+
+    <div class="row" style="margin-bottom:8px;align-items:center">
+      <label>Add Overture GeoJSON: <input id="file" type="file" accept=".geojson,.json"></label>
+      <a href="https://explore.overturemaps.org" target="_blank" rel="noopener" style="color:var(--go)">Overture Explorer</a>
+      <span class="mini" id="cmd-wrap">CLI: <code id="cmd" style="user-select:all">Search a city first.</code></span>
+      <button id="copy-cmd" type="button" class="ghost">Copy CLI</button>
+    </div>
+
+    <div class="row" style="margin-bottom:0;align-items:flex-start">
+      <select id="slot" aria-label="Saved message">
+        <option value="msg">Template 1</option>
+        <option value="msg2">Template 2</option>
+        <option value="msg3">Template 3</option>
+      </select>
+      <textarea id="msg" rows="2" style="flex:1;min-width:240px" aria-label="WhatsApp template" placeholder="Hi {name} ({category}), reaching out from…"></textarea>
+      <input id="cc" type="text" inputmode="numeric" style="flex:none;width:170px" aria-label="Country code" placeholder="Country code (e.g. 20)">
+    </div>
+  </div>
+
+  <div class="row" id="bulk-bar" style="align-items:center">
+    <label style="align-self:center"><input id="select-all" type="checkbox"> Select page (<span id="sel-count">0</span>)</label>
+    <button id="start-queue" type="button" disabled>Start WA queue</button>
+    <select id="bulk-status" aria-label="Bulk status"><option value="">Set status…</option></select>
+    <input id="bulk-tag" type="text" style="flex:none;width:180px" placeholder="Add tag to selected" aria-label="Bulk tag">
+    <button id="apply-bulk" type="button" class="ghost" disabled>Apply</button>
+    <button id="copy-phones" type="button" class="ghost" disabled>Copy phones</button>
+    <button id="copy-emails" type="button" class="ghost" disabled>Copy emails</button>
+    <button id="clear-data" type="button" class="ghost">Clear saved leads</button>
+  </div>
+
+  <div id="map"></div>
+
+  <div class="table" id="table-wrap">
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="out"></tbody>
+    </table>
+  </div>
+
+  <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px">
+    <div class="mini" id="page-info">0 rows</div>
+    <div class="bar">
+      <select id="page-size" aria-label="Rows per page">
+        <option value="100">100 / page</option>
+        <option value="250" selected>250 / page</option>
+        <option value="500">500 / page</option>
+      </select>
+      <button id="prev-page" type="button" class="ghost" disabled>Prev</button>
+      <button id="next-page" type="button" class="ghost" disabled>Next</button>
+    </div>
+  </div>
+
+  <p class="mini" style="margin-top:14px">
+    Data © OpenStreetMap contributors (ODbL). Imported places © Overture Maps Foundation. Assisted queue opens one <code>wa.me</code> tab at a time on click.
+  </p>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 id="d-name">Lead</h2>
+      <button id="d-close" type="button" class="ghost">Close</button>
+    </div>
+    <div id="d-meta" class="mini" style="margin-bottom:12px"></div>
+    <div class="field"><label>Status</label><select id="d-status"></select></div>
+    <div class="field"><label>Follow-up date</label><input id="d-followup" type="date"></div>
+    <div class="field"><label>Tags (comma separated)</label><input id="d-tags" type="text" placeholder="vip, call-morning, needs-website"></div>
+    <div class="field"><label>Notes</label><textarea id="d-notes" rows="4" placeholder="Call outcomes, decision maker, objections…"></textarea></div>
+    <div class="field"><label>WhatsApp preview</label><textarea id="d-wa" rows="3" readonly></textarea></div>
+    <div class="bar" style="margin-bottom:12px">
+      <button id="d-save" type="button">Save lead</button>
+      <button id="d-log-call" type="button" class="ghost">Log call</button>
+      <a id="d-map" href="#" target="_blank" rel="noopener">Open OSM</a>
+    </div>
+    <div class="field">
+      <label>Activity log</label>
+      <ul class="hist" id="d-hist"></ul>
+    </div>
+  </div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const LIMIT=5000;
+const MIRRORS=[
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+];
+const HEAD=['Name','Phone','Email','Website','Facebook','Instagram','Hours','Address','Category','Map'];
+const STATES=['New','Contacted','Interested','Not interested','Do not contact'];
+const TYPES={
+  'All businesses':'shop office craft amenity=restaurant|cafe|fast_food|pharmacy|clinic|doctors|dentist|bank tourism=hotel|guest_house',
+  'Custom OSM filter':'__CUSTOM__',
+  'Restaurants & fast food':'amenity=restaurant|fast_food',
+  'Cafés':'amenity=cafe|ice_cream',
+  'Pharmacies':'amenity=pharmacy shop=chemist',
+  'Dentists':'amenity=dentist healthcare=dentist',
+  'Clinics & doctors':'amenity=clinic|doctors|hospital healthcare=clinic|doctor|centre',
+  'Supermarkets & groceries':'shop=supermarket|convenience|greengrocer',
+  'Clothing & shoes':'shop=clothes|boutique|shoes',
+  'Car repair & parts':'shop=car_repair|tyres|car_parts',
+  'Hair & beauty':'shop=hairdresser|beauty',
+  'Hotels & guest houses':'tourism=hotel|guest_house|hostel|motel|apartment',
+  'Schools & colleges':'amenity=school|kindergarten|college|university',
+  'Banks & exchange':'amenity=bank|bureau_de_change',
+  'Bakeries & sweets':'shop=bakery|pastry|confectionery',
+  'Electronics & phones':'shop=electronics|mobile_phone|computer',
+  'Furniture':'shop=furniture|interior_decoration',
+  'Gyms':'leisure=fitness_centre|sports_centre',
+  'Lawyers':'office=lawyer|notary',
+  'Estate agents':'office=estate_agent'
+};
+for(const [name,value] of Object.entries(TYPES)) $('type').add(new Option(name,value));
+for(const s of STATES){
+  $('only').add(new Option(s));
+  $('bulk-status').add(new Option(s));
+  $('d-status').add(new Option(s));
+}
+$('type').onchange=()=>{$('custom-tag').style.display=$('type').value==='__CUSTOM__'?'':'none';};
+
+let rows=[],shown=[],selected=new Set(),queue=[],queueIdx=0,page=0,sortCol=-1,sortDir=1,activeKey=null,abortCtrl=null;
+let saved={},notes={},dates={},followups={},tagsMap={},historyMap={},recentSearches=[],campaigns=[];
+let map=null,markersLayer=null,radiusCircle=null,lastBoundsSig='',toastTimer=null;
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load=k=>{try{return localStorage.getItem(k)||'';}catch{return '';}};
+const store=(k,v)=>{try{localStorage.setItem(k,v);}catch{$('status').textContent='Browser storage is full or blocked.';}};
+function toast(msg){
+  const t=$('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
+}
+try{
+  saved=JSON.parse(load('leadStatus')||'{}');
+  notes=JSON.parse(load('leadNotes')||'{}');
+  dates=JSON.parse(load('leadDates')||'{}');
+  followups=JSON.parse(load('leadFollowups')||'{}');
+  tagsMap=JSON.parse(load('leadTags')||'{}');
+  historyMap=JSON.parse(load('leadHistory')||'{}');
+  recentSearches=JSON.parse(load('recentSearches')||'[]');
+  campaigns=JSON.parse(load('savedCampaigns')||'[]');
+}catch{}
+const keep=()=>{
+  store('leadStatus',JSON.stringify(saved));
+  store('leadNotes',JSON.stringify(notes));
+  store('leadDates',JSON.stringify(dates));
+  store('leadFollowups',JSON.stringify(followups));
+  store('leadTags',JSON.stringify(tagsMap));
+  store('leadHistory',JSON.stringify(historyMap));
+  store('recentSearches',JSON.stringify(recentSearches.slice(0,8)));
+  store('savedCampaigns',JSON.stringify(campaigns.slice(0,12)));
+};
+const today=()=>new Date().toLocaleDateString('en-CA');
+const nowStamp=()=>new Date().toISOString().slice(0,16).replace('T',' ');
+const key=r=>r[0]+'|'+r[9];
+const state=r=>saved[key(r)]||'New';
+
+function addHist(k,text){
+  const list=historyMap[k]||(historyMap[k]=[]);
+  list.unshift(`${nowStamp()} — ${text}`);
+  if(list.length>25) list.length=25;
+}
+
+function renderRecent(){
+  const wrap=$('recent-searches');
+  wrap.textContent='';
+  if(!recentSearches.length) return;
+  const lbl=document.createElement('span');
+  lbl.className='mini';lbl.style.alignSelf='center';lbl.textContent='Recent:';
+  wrap.appendChild(lbl);
+  for(const item of recentSearches){
+    const b=document.createElement('button');
+    b.type='button';b.className='chip';
+    b.textContent=`${item.city} (${item.label}${item.km!=='0'?' +'+item.km+'km':''})`;
+    b.onclick=()=>{
+      $('city').value=item.city;
+      $('type').value=item.type;
+      $('type').onchange();
+      $('custom-tag').value=item.custom||'';
+      $('km').value=item.km;
+      $('f').requestSubmit();
+    };
+    wrap.appendChild(b);
+  }
+}
+renderRecent();
+
+function renderCampaigns(){
+  const wrap=$('camp-list');wrap.textContent='';
+  if(!campaigns.length){
+    const m=document.createElement('span');m.className='mini';m.textContent='No saved campaigns yet.';
+    wrap.appendChild(m);return;
+  }
+  campaigns.forEach((c,idx)=>{
+    const chip=document.createElement('div');chip.className='bar';
+    const b=document.createElement('button');b.type='button';b.className='chip';
+    b.textContent=`${c.name} (${c.rows.length})`;
+    b.onclick=()=>{
+      rows=c.rows;selected.clear();queue=[];queueIdx=0;page=0;lastBoundsSig='';
+      fillCategories();syncQueueBar();render(true);toast('Loaded campaign: '+c.name);
+    };
+    const del=document.createElement('button');del.type='button';del.className='ghost';del.textContent='×';
+    del.title='Delete campaign';
+    del.onclick=()=>{campaigns.splice(idx,1);keep();renderCampaigns();};
+    chip.append(b,del);wrap.appendChild(chip);
+  });
+}
+renderCampaigns();
+
+$('save-camp').onclick=()=>{
+  if(!rows.length) return;
+  const name=($('camp-name').value.trim()||`${$('city').value.trim()||'Campaign'} — ${today()}`);
+  campaigns.unshift({name,savedAt:nowStamp(),rows:rows.slice(0,LIMIT)});
+  campaigns=campaigns.slice(0,12);
+  $('camp-name').value='';
+  keep();renderCampaigns();toast('Saved campaign: '+name);
+};
+
+function scoreLead(r){
+  let s=0;
+  if(r[1]) s+=35;
+  if(r[2]) s+=20;
+  if(r[3]) s+=15;
+  if(r[4]||r[5]) s+=10;
+  if(r[6]) s+=10;
+  if(r[7]) s+=10;
+  return s;
+}
+function waText(r){
+  const name=r[0]==='(unnamed)'?'':r[0];
+  return $('msg').value.replaceAll('{name}',name).replaceAll('{category}',(r[8]||'').replace(/_/g,' ')).replaceAll('{address}',r[7]||'');
+}
+function waLinkFor(row){
+  const phone=(row[1]||'').split(';')[0]||'';
+  const digits=phone.replace(/[^\d+]/g,''),code=$('cc').value.replace(/\D/g,'');
+  const num=(digits.match(/^(?:\+|00)(\d{8,15})$/)||[])[1]||(code&&/^0\d{8,12}$/.test(digits)?code+digits.slice(1):'');
+  if(!num) return '';
+  return 'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row));
+}
+function link(parent,url,text){
+  const a=parent.appendChild(document.createElement('a'));
+  a.href=url;a.textContent=text;
+  if(/^https?:/i.test(url)){a.target='_blank';a.rel='noopener';}
+  return a;
+}
+function phoneLine(line,phone,row){
+  const digits=phone.replace(/[^\d+]/g,''),code=$('cc').value.replace(/\D/g,'');
+  line.append(phone+' ');
+  link(line,'tel:'+digits,'Call');
+  const num=(digits.match(/^(?:\+|00)(\d{8,15})$/)||[])[1]||(code&&/^0\d{8,12}$/.test(digits)?code+digits.slice(1):'');
+  if(!num) return;
+  const url=()=>'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row));
+  line.append(' · ');
+  const a=link(line,url(),'WhatsApp');
+  a.onclick=()=>{
+    a.href=url();
+    const k=key(row);
+    setTimeout(()=>{
+      dates[k]=today();
+      if(state(row)==='New') saved[k]='Contacted';
+      addHist(k,'Opened WhatsApp outreach');
+      keep();render();
+    });
+  };
+}
+
+$('msg').value=load('wa_'+$('slot').value);
+$('msg').oninput=()=>store('wa_'+$('slot').value,$('msg').value);
+$('slot').onchange=()=>{$('msg').value=load('wa_'+$('slot').value);};
+$('cc').value=load('wa_cc');
+$('cc').onchange=()=>{store('wa_cc',$('cc').value);render();};
+
+function fillCategories(){
+  const count=new Map();
+  for(const r of rows) if(r[8]) count.set(r[8],(count.get(r[8])||0)+1);
+  $('cat').length=1;
+  for(const [c,n] of [...count].sort((a,b)=>b[1]-a[1])) $('cat').add(new Option(`${c.replace(/_/g,' ')} (${n})`,c));
+}
+
+function renderPipeline(){
+  const bars=$('pipe-bars');bars.textContent='';
+  const total=rows.length||1;
+  for(const s of STATES){
+    const n=rows.filter(r=>state(r)===s).length;
+    const pct=Math.round(n*100/total);
+    const div=document.createElement('div');div.className='bar-row';
+    const lbl=document.createElement('span');lbl.textContent=s;
+    const track=document.createElement('div');track.className='bar-track';
+    const fill=document.createElement('div');fill.className='bar-fill';fill.style.width=pct+'%';
+    track.appendChild(fill);
+    const cnt=document.createElement('span');cnt.textContent=`${n} (${pct}%)`;
+    div.append(lbl,track,cnt);
+    bars.appendChild(div);
+  }
+  const contacted=rows.filter(r=>state(r)!=='New').length;
+  const interested=rows.filter(r=>state(r)==='Interested').length;
+  $('pipe-summary').textContent=`Conversion rate: ${contacted?Math.round(interested*100/contacted):0}% of contacted`;
+}
+
+function updateStats(){
+  const t=today();
+  const avg=rows.length?Math.round(rows.reduce((a,r)=>a+scoreLead(r),0)/rows.length):0;
+  $('s-total').textContent=rows.length;
+  $('s-shown').textContent=shown.length;
+  $('s-phone').textContent=rows.filter(r=>r[1]).length;
+  $('s-web').textContent=rows.filter(r=>r[3]||r[4]||r[5]).length;
+  $('s-contacted').textContent=rows.filter(r=>['Contacted','Interested'].includes(state(r))).length;
+  $('s-followup').textContent=rows.filter(r=>{const d=followups[key(r)];return d&&d<=t&&state(r)!=='Do not contact';}).length;
+  $('s-avg').textContent=avg;
+  renderPipeline();
+}
+
+function parseCoords(url){
+  const m=url.match(/mlat=([-\d.]+)&mlon=([-\d.]+)/);
+  return m?[Number(m[1]),Number(m[2])]:null;
+}
+function statusColor(st){
+  if(st==='Interested') return '#0b6b57';
+  if(st==='Contacted') return '#2b7a9b';
+  if(st==='Do not contact') return '#a1352b';
+  if(st==='Not interested') return '#9a5b13';
+  return '#4fc3a6';
+}
+
+function renderMap(forceFit=false){
+  if(!window.L||$('map').style.display==='none') return;
+  if(!map){
+    map=L.map('map').setView([30.0444,31.2357],11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+    markersLayer=L.layerGroup().addTo(map);
+    map.on('click',e=>{
+      const km=Number($('km').value)||5;
+      const meters=km>0?km*1000:3000;
+      if(radiusCircle) map.removeLayer(radiusCircle);
+      radiusCircle=L.circle(e.latlng,{radius:meters,color:'#0b6b57',fillOpacity:.08}).addTo(map);
+      const near=shown.filter(r=>{const c=parseCoords(r[9]);return c&&map.distance(e.latlng,c)<=meters;}).length;
+      $('status').textContent=`Radius pin at ${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)} (${(meters/1000).toFixed(1)} km): ${near} filtered leads inside.`;
+    });
+  }
+  setTimeout(()=>map.invalidateSize(),60);
+  markersLayer.clearLayers();
+  const bounds=[];
+  for(const r of shown.slice(0,1500)){
+    const c=parseCoords(r[9]);
+    if(!c) continue;
+    bounds.push(c);
+    const st=state(r);
+    const k=encodeURIComponent(key(r));
+    const html=`<strong>${esc(r[0])}</strong> <span class="pill">${esc(st)}</span><br>${esc((r[8]||'').replace(/_/g,' '))} · Score ${scoreLead(r)}<br>${esc(r[1]||'No phone')}<br><button type="button" class="popup-btn" data-lead="${k}">Edit lead</button>`;
+    const marker=L.circleMarker(c,{radius:6,color:statusColor(st),fillColor:statusColor(st),fillOpacity:.82}).bindPopup(html);
+    marker.on('popupopen',e=>{
+      const btn=e.popup.getElement()?.querySelector('.popup-btn');
+      if(btn) btn.onclick=()=>{const row=rows.find(x=>key(x)===decodeURIComponent(btn.dataset.lead));if(row)openDrawer(row);};
+    });
+    marker.addTo(markersLayer);
+  }
+  const sig=bounds.length?`${bounds.length}:${bounds[0][0].toFixed(2)},${bounds[0][1].toFixed(2)}`:'';
+  if(bounds.length&&(forceFit||sig!==lastBoundsSig)){
+    lastBoundsSig=sig;
+    map.fitBounds(bounds,{padding:[24,24],maxZoom:15});
+  }
+}
+
+function syncQueueBar(){
+  const bar=$('queue-bar');
+  if(!queue.length||queueIdx>=queue.length){bar.classList.remove('open');return;}
+  bar.classList.add('open');
+  const row=queue[queueIdx];
+  const url=waLinkFor(row);
+  $('q-title').textContent=`Queue ${queueIdx+1}/${queue.length}: ${row[0]}`;
+  $('q-sub').textContent=url?`${row[1]} · Ready to open WhatsApp`:'No valid WhatsApp number (set country code or skip)';
+  $('q-open-wa').disabled=!url;
+}
+
+$('start-queue').onclick=()=>{
+  const pool=selected.size?rows.filter(r=>selected.has(key(r))):shown;
+  queue=pool.filter(r=>state(r)!=='Do not contact'&&waLinkFor(r));
+  queueIdx=0;
+  if(!queue.length){toast('No queued leads with valid WhatsApp numbers.');return;}
+  syncQueueBar();render();
+};
+$('q-open-wa').onclick=()=>{
+  const row=queue[queueIdx];if(!row) return;
+  const url=waLinkFor(row);if(!url) return;
+  window.open(url,'_blank','noopener');
+  const k=key(row);
+  dates[k]=today();
+  if(state(row)==='New') saved[k]='Contacted';
+  addHist(k,'Sent via assisted WA queue');
+  keep();queueIdx++;syncQueueBar();render();
+};
+$('q-copy-msg').onclick=()=>{
+  const row=queue[queueIdx];if(!row) return;
+  navigator.clipboard?.writeText(waText(row));toast('Copied message');
+};
+$('q-skip').onclick=()=>{queueIdx++;syncQueueBar();render();};
+$('q-stop').onclick=()=>{queue=[];queueIdx=0;syncQueueBar();render();};
+
+function render(forceMapFit=false){
+  const pageSize=Number($('page-size').value)||250;
+  const word=$('find').value.trim().toLowerCase();
+  const minScore=Number($('min-score').value)||0;
+  const t=today();
+  const seenPhones=new Set();
+  const activeQueueKey=queue[queueIdx]?key(queue[queueIdx]):null;
+
+  shown=rows.filter(r=>{
+    const k=key(r);
+    if($('phone').checked&&!r[1]) return false;
+    if($('email-only').checked&&!r[2]) return false;
+    if($('web-only').checked&&!(r[3]||r[4]||r[5])) return false;
+    if($('no-web').checked&&r[3]) return false;
+    if($('due-only').checked&&!(followups[k]&&followups[k]<=t&&state(r)!=='Do not contact')) return false;
+    if($('only').value&&state(r)!==$('only').value) return false;
+    if($('cat').value&&r[8]!==$('cat').value) return false;
+    if(scoreLead(r)<minScore) return false;
+    if($('dedupe-phone').checked&&r[1]){
+      const normP=r[1].replace(/\D/g,'').slice(-9);
+      if(normP){if(seenPhones.has(normP)) return false;seenPhones.add(normP);}
+    }
+    if(word){
+      const hay=(r.join(' ')+' '+(notes[k]||'')+' '+(tagsMap[k]||'')+' '+state(r)).toLowerCase();
+      if(!hay.includes(word)) return false;
+    }
+    return true;
+  });
+
+  if(sortCol>=0){
+    shown=[...shown].sort((a,b)=>(!a[sortCol]-!b[sortCol]||a[sortCol].localeCompare(b[sortCol]))*sortDir);
+  }
+
+  const maxPage=Math.max(0,Math.ceil(shown.length/pageSize)-1);
+  if(page>maxPage) page=maxPage;
+  const slice=shown.slice(page*pageSize,(page+1)*pageSize);
+
+  $('out').textContent='';
+  for(const row of slice){
+    const k=key(row);
+    const tr=$('out').insertRow();
+    if(selected.has(k)) tr.classList.add('selected');
+    if(k===activeQueueKey) tr.classList.add('queued');
+
+    const cbTd=tr.insertCell();
+    const cb=cbTd.appendChild(document.createElement('input'));
+    cb.type='checkbox';cb.checked=selected.has(k);
+    cb.onchange=()=>{if(cb.checked)selected.add(k);else selected.delete(k);tr.classList.toggle('selected',cb.checked);syncBulk();};
+
+    row.forEach((cell,i)=>{
+      const td=tr.insertCell();
+      if(i===9) return link(td,cell,'Map');
+      if(i<1||i>5){td.textContent=cell;return;}
+      for(const part of cell.split(';').map(x=>x.trim()).filter(Boolean)){
+        const line=td.appendChild(document.createElement('div'));
+        if(i===1&&state(row)!=='Do not contact') phoneLine(line,part,row);
+        else if(i===2&&state(row)!=='Do not contact') link(line,'mailto:'+part,part);
+        else if(/^https?:\/\//i.test(part)) link(line,part,part);
+        else line.textContent=part;
+      }
+    });
+
+    const sc=scoreLead(row);
+    const scTd=tr.insertCell();
+    const pill=scTd.appendChild(document.createElement('span'));
+    pill.className='pill '+(sc>=70?'ok':sc>=40?'warn':'bad');
+    pill.textContent=sc;
+
+    const stTd=tr.insertCell();
+    const pick=stTd.appendChild(document.createElement('select'));
+    for(const s of STATES) pick.add(new Option(s));
+    pick.value=state(row);
+    pick.onchange=()=>{
+      saved[k]=pick.value;
+      if(pick.value==='Contacted')dates[k]=today();
+      addHist(k,'Status -> '+pick.value);
+      keep();updateStats();renderMap(false);
+    };
+    if(followups[k]){
+      const f=stTd.appendChild(document.createElement('div'));
+      f.className='mini';
+      f.textContent=(followups[k]<=t?'Due ':'Follow-up ')+followups[k];
+    }
+
+    const noteTd=tr.insertCell();
+    const note=noteTd.appendChild(document.createElement('input'));
+    note.value=notes[k]||'';note.placeholder='Add note';
+    note.oninput=()=>{notes[k]=note.value;keep();};
+    if(tagsMap[k]){
+      const tg=noteTd.appendChild(document.createElement('div'));
+      tg.className='mini';tg.textContent=tagsMap[k];
+    }
+
+    const actTd=tr.insertCell();
+    const btn=actTd.appendChild(document.createElement('button'));
+    btn.type='button';btn.className='ghost';btn.textContent='Open';
+    btn.onclick=()=>openDrawer(row);
+  }
+
+  $('page-info').textContent=shown.length
+    ?`Showing ${page*pageSize+1}–${Math.min(shown.length,(page+1)*pageSize)} of ${shown.length} (page ${page+1}/${maxPage+1})`
+    :'0 rows';
+  $('prev-page').disabled=page<=0;
+  $('next-page').disabled=page>=maxPage;
+  $('csv').disabled=$('xlsx').disabled=$('vcf').disabled=$('json-exp').disabled=$('save-camp').disabled=!rows.length;
+  $('start-queue').disabled=!shown.length&&!selected.size;
+  updateStats();
+  syncBulk();
+  renderMap(forceMapFit);
+}
+
+function syncBulk(){
+  const n=selected.size;
+  $('sel-count').textContent=n;
+  $('apply-bulk').disabled=!n||(!$('bulk-status').value&&!$('bulk-tag').value.trim());
+  $('copy-phones').disabled=!n;
+  $('copy-emails').disabled=!n;
+}
+
+function renderHist(k){
+  const ul=$('d-hist');ul.textContent='';
+  for(const entry of (historyMap[k]||[])){
+    const li=document.createElement('li');li.textContent=entry;ul.appendChild(li);
+  }
+}
+
+function openDrawer(row){
+  const k=key(row);
+  activeKey=k;
+  $('d-name').textContent=row[0];
+  $('d-meta').textContent=`${(row[8]||'').replace(/_/g,' ')} · Score ${scoreLead(row)} · ${row[7]||'No address'}`;
+  $('d-status').value=state(row);
+  $('d-followup').value=followups[k]||'';
+  $('d-tags').value=tagsMap[k]||'';
+  $('d-notes').value=notes[k]||'';
+  $('d-wa').value=waText(row);
+  $('d-map').href=row[9];
+  renderHist(k);
+  $('drawer').classList.add('open');
+  $('drawer').setAttribute('aria-hidden','false');
+}
+$('d-close').onclick=()=>{$('drawer').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('drawer').classList.contains('open'))$('d-close').click();});
+$('d-save').onclick=()=>{
+  if(!activeKey) return;
+  const prev=saved[activeKey]||'New';
+  saved[activeKey]=$('d-status').value;
+  if($('d-followup').value) followups[activeKey]=$('d-followup').value; else delete followups[activeKey];
+  if($('d-tags').value.trim()) tagsMap[activeKey]=$('d-tags').value.trim(); else delete tagsMap[activeKey];
+  notes[activeKey]=$('d-notes').value;
+  if(saved[activeKey]==='Contacted'&&!dates[activeKey]) dates[activeKey]=today();
+  if(prev!==saved[activeKey]) addHist(activeKey,'Status -> '+saved[activeKey]);
+  else addHist(activeKey,'Updated lead details');
+  keep();render();$('d-close').click();toast('Lead saved');
+};
+$('d-log-call').onclick=()=>{
+  if(!activeKey) return;
+  dates[activeKey]=today();
+  if((saved[activeKey]||'New')==='New') saved[activeKey]='Contacted';
+  addHist(activeKey,'Logged phone call');
+  $('d-status').value=saved[activeKey];
+  keep();renderHist(activeKey);render();toast('Call logged');
+};
+
+document.querySelectorAll('#quick-chips .chip').forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll('#quick-chips .chip').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const p=btn.dataset.preset;
+    $('phone').checked=p==='hot';
+    $('min-score').value=p==='hot'?'70':'0';
+    $('no-web').checked=p==='no-web';
+    $('due-only').checked=p==='due';
+    $('only').value=p==='pipeline'?'Contacted':'';
+    page=0;render();
+  };
+});
+
+['find','phone','email-only','web-only','no-web','due-only','dedupe-phone','only','cat','min-score','page-size'].forEach(id=>{
+  $(id).addEventListener(id==='find'?'input':'change',()=>{page=0;render();});
+});
+$('prev-page').onclick=()=>{page=Math.max(0,page-1);render();};
+$('next-page').onclick=()=>{page++;render();};
+$('select-all').onchange=e=>{
+  const pageSize=Number($('page-size').value)||250;
+  const slice=shown.slice(page*pageSize,(page+1)*pageSize);
+  for(const r of slice){if(e.target.checked)selected.add(key(r));else selected.delete(key(r));}
+  render();
+};
+$('bulk-status').onchange=$('bulk-tag').oninput=syncBulk;
+$('apply-bulk').onclick=()=>{
+  const st=$('bulk-status').value,tg=$('bulk-tag').value.trim();
+  for(const k of selected){
+    if(st){saved[k]=st;if(st==='Contacted')dates[k]=today();addHist(k,'Bulk status -> '+st);}
+    if(tg){
+      const existing=new Set((tagsMap[k]||'').split(',').map(x=>x.trim()).filter(Boolean));
+      tg.split(',').map(x=>x.trim()).filter(Boolean).forEach(x=>existing.add(x));
+      tagsMap[k]=[...existing].join(', ');
+      addHist(k,'Added tag: '+tg);
+    }
+  }
+  $('bulk-tag').value='';
+  keep();render();toast('Bulk update applied');
+};
+$('copy-phones').onclick=()=>{
+  const list=[...new Set(rows.filter(r=>selected.has(key(r))&&r[1]).map(r=>r[1]))];
+  navigator.clipboard?.writeText(list.join('\n'));
+  toast(`Copied ${list.length} phones`);
+};
+$('copy-emails').onclick=()=>{
+  const list=[...new Set(rows.filter(r=>selected.has(key(r))&&r[2]).map(r=>r[2]))];
+  navigator.clipboard?.writeText(list.join('\n'));
+  toast(`Copied ${list.length} emails`);
+};
+$('clear-data').onclick=()=>{
+  if(!confirm('Clear all saved lead statuses, follow-ups, tags, notes, and history?')) return;
+  saved={};notes={};dates={};followups={};tagsMap={};historyMap={};selected.clear();queue=[];keep();render();toast('CRM data cleared');
+};
+
+function setView(mode){
+  $('view-table').classList.toggle('active',mode==='table');
+  $('view-map').classList.toggle('active',mode==='map');
+  $('view-split').classList.toggle('active',mode==='split');
+  $('table-wrap').style.display=mode==='map'?'none':'';
+  $('map').style.display=mode==='table'?'none':'block';
+  $('map').style.height=mode==='split'?'300px':'450px';
+  renderMap(true);
+}
+$('view-table').onclick=()=>setView('table');
+$('view-map').onclick=()=>setView('map');
+$('view-split').onclick=()=>setView('split');
+$('toggle-pipe').onclick=()=>{
+  const p=$('pipe-panel');const open=p.style.display==='none';
+  p.style.display=open?'block':'none';$('toggle-pipe').classList.toggle('active',open);renderPipeline();
+};
+$('toggle-camp').onclick=()=>{
+  const p=$('camp-panel');const open=p.style.display==='none';
+  p.style.display=open?'block':'none';$('toggle-camp').classList.toggle('active',open);renderCampaigns();
+};
+
+const hSel=$('head').appendChild(document.createElement('th'));
+hSel.textContent='✓';
+[...HEAD,'Score','Status','Notes',''].forEach((label,i)=>{
+  const th=$('head').appendChild(document.createElement('th'));
+  th.textContent=label;
+  if(i>8) return;
+  th.onclick=()=>{
+    if(sortCol===i) sortDir*=-1; else {sortCol=i;sortDir=1;}
+    render();
+  };
+});
+
+const mapURL=(lat,lon)=>`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
+
+function overtureRows(geo){
+  const json=v=>{if(typeof v!=='string'||!/^[\[{]/.test(v)) return v;try{return JSON.parse(v);}catch{return v;}};
+  const list=v=>[].concat(json(v)||[]).filter(Boolean);
+  const out=[];
+  for(const f of geo.features||[]){
+    const p=f.properties||{},g=f.geometry;
+    if(!g||g.type!=='Point'||p.operating_status==='permanently_closed') continue;
+    if(!(p.theme==='places'||p.type==='place'||p.basic_category||p.taxonomy||p.categories||p.confidence!=null)) continue;
+    const name=json(p.names)?.primary||p['@name'];
+    if(!name) continue;
+    const social=list(p.socials),a=list(p.addresses)[0]||{},[lon,lat]=g.coordinates;
+    out.push([String(name),list(p.phones).join('; '),list(p.emails).join('; '),list(p.websites).join('; '),
+      social.filter(x=>/facebook\.com/i.test(x)).join('; '),social.filter(x=>/instagram\.com/i.test(x)).join('; '),'',
+      [a.freeform,a.locality,a.postcode].filter(Boolean).join(' '),
+      String(p.basic_category||json(p.taxonomy)?.primary||json(p.categories)?.primary||''),mapURL(lat,lon)]);
+  }
+  return out;
+}
+
+function addRows(extra){
+  const norm=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const at=r=>r[9].split('#map=18/')[1].split('/').map(Number);
+  const index=new Map();
+  const put=r=>{const k=norm(r[0]);if(!index.has(k))index.set(k,[]);index.get(k).push(r);};
+  rows.forEach(put);
+  let added=0,filled=0;
+  for(const row of extra){
+    const [a,b]=at(row);
+    const old=(index.get(norm(row[0]))||[]).find(r=>{const [c,d]=at(r);return Math.abs(a-c)<.0015&&Math.abs(b-d)<.0015;});
+    if(!old){rows.push(row);put(row);added++;continue;}
+    let changed=false;
+    old.forEach((v,i)=>{if(!v&&row[i]){old[i]=row[i];changed=true;}});
+    if(changed) filled++;
+  }
+  return {added,filled};
+}
+
+$('file').onchange=async e=>{
+  const file=e.target.files[0];if(!file) return;
+  try{
+    const extra=overtureRows(JSON.parse(await file.text()));
+    if(!extra.length) throw new Error('no places were found in that file.');
+    const {added,filled}=addRows(extra);
+    fillCategories();page=0;render(true);
+    $('status').textContent=`Added ${added} businesses and enriched ${filled}.`;
+  }catch(err){$('status').textContent='Import failed: '+err.message;}
+  e.target.value='';
+};
+
+function toRows(elements){
+  const found=new Map();
+  for(const x of elements){
+    const t=x.tags||{},c=x.center||x;
+    const all=(...names)=>[...new Set(names.map(n=>t[n]).filter(Boolean))];
+    const first=(...names)=>all(...names)[0]||'';
+    const phone=all('phone','contact:phone','mobile','contact:mobile','contact:whatsapp').join('; ');
+    const name=first('name','name:en','name:ar','brand','operator')||(phone?'(unnamed)':'');
+    if(!name) continue;
+    const row=[name,phone,first('email','contact:email'),first('website','contact:website','url'),
+      first('contact:facebook','facebook'),first('contact:instagram','instagram'),first('opening_hours'),
+      ['addr:housenumber','addr:street','addr:place','addr:suburb','addr:district','addr:city','addr:postcode'].map(n=>t[n]).filter(Boolean).join(' '),
+      first('shop','amenity','office','craft','tourism','healthcare','leisure'),mapURL(c.lat,c.lon)];
+    const id=name.toLowerCase()+'|'+c.lat.toFixed(3)+'|'+c.lon.toFixed(3);
+    const old=found.get(id);
+    if(old) old.forEach((v,i)=>{if(!v)old[i]=row[i];});
+    else found.set(id,row);
+  }
+  return [...found.values()];
+}
+
+async function getJSON(url,opts={},timeoutMs=25000){
+  const ctrl=new AbortController();
+  const onAbort=()=>ctrl.abort();
+  opts.signal?.addEventListener('abort',onAbort,{once:true});
+  const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
+  try{
+    const r=await fetch(url,{...opts,signal:ctrl.signal});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return await r.json();
+  }finally{
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort',onAbort);
+  }
+}
+
+async function geocodeCity(q,signal){
+  try{
+    const geo=await getJSON('https://photon.komoot.io/api/?limit=1&q='+encodeURIComponent(q),{signal},12000);
+    const place=geo.features?.[0];
+    if(place){
+      const p=place.properties,[lon,lat]=place.geometry.coordinates;
+      const [west,north,east,south]=p.extent||[lon-.05,lat+.05,lon+.05,lat-.05];
+      return {name:p.name,country:p.country,lat,lon,bbox:[west,north,east,south]};
+    }
+  }catch(e){if(signal?.aborted) throw e;}
+  const nom=await getJSON('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q),{signal},12000);
+  const hit=nom?.[0];
+  if(!hit) return null;
+  const [south,north,west,east]=hit.boundingbox.map(Number);
+  return {name:hit.display_name.split(',')[0],country:'',lat:Number(hit.lat),lon:Number(hit.lon),bbox:[west,north,east,south]};
+}
+
+async function queryOverpass(query,signal){
+  const mode=$('mirror').value;
+  const targets=mode==='auto'?MIRRORS:[mode];
+  let lastErr=null;
+  for(const url of targets){
+    try{
+      $('status').textContent=`Querying ${new URL(url).hostname}…`;
+      return await getJSON(url,{method:'POST',body:new URLSearchParams({data:query}),signal},35000);
+    }catch(err){
+      if(signal?.aborted) throw err;
+      lastErr=err;
+    }
+  }
+  throw new Error('all Overpass servers failed ('+(lastErr?.message||'timeout')+')');
+}
+
+$('cancel').onclick=()=>abortCtrl?.abort();
+$('copy-cmd').onclick=()=>{navigator.clipboard?.writeText($('cmd').textContent);toast('Copied CLI command');};
+
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  abortCtrl=new AbortController();
+  $('go').disabled=true;$('cancel').disabled=false;
+  rows=[];selected.clear();queue=[];queueIdx=0;page=0;lastBoundsSig='';
+  fillCategories();syncQueueBar();render();
+  $('status').textContent='Geocoding city…';
+  try{
+    const place=await geocodeCity($('city').value.trim(),abortCtrl.signal);
+    if(!place) throw new Error('city not found. Try adding the country name.');
+    const {lon,lat,bbox:[west,north,east,south]}=place;
+    const km=Number($('km').value)||0;
+    const dy=km/111,dx=dy/Math.max(.2,Math.cos(lat*Math.PI/180));
+    const box=[south-dy,west-dx,north+dy,east+dx].join(',');
+    const area=[west-dx,south-dy,east+dx,north+dy].map(v=>v.toFixed(4)).join(',');
+    $('cmd').textContent=`"%USERPROFILE%\\.local\\bin\\uvx.exe" --python 3.13 overturemaps download --bbox=${area} -f geojson --type=place -o "%USERPROFILE%\\Downloads\\places.geojson"`;
+    const filterSpec=$('type').value==='__CUSTOM__'?$('custom-tag').value.trim():$('type').value;
+    if(!filterSpec) throw new Error('enter a custom OSM filter like shop=pet.');
+    const parts=filterSpec.split(/\s+/).map(f=>{
+      const [k,v]=f.split('=');
+      return `nwr["${k}"${v?`~"^(${v})$"`:''}](${box});`;
+    });
+    const query=`[out:json][timeout:25];(${parts.join('')});out center ${LIMIT};`;
+    const data=await queryOverpass(query,abortCtrl.signal);
+    rows=toRows(data.elements||[]);
+    const label=$('type').selectedOptions[0]?.textContent||'Type';
+    recentSearches=[
+      {city:$('city').value.trim(),type:$('type').value,custom:$('custom-tag').value.trim(),km:$('km').value,label},
+      ...recentSearches.filter(x=>!(x.city.toLowerCase()===$('city').value.trim().toLowerCase()&&x.type===$('type').value&&x.km===$('km').value))
+    ].slice(0,8);
+    keep();renderRecent();
+    fillCategories();render(true);
+    const note=data.remark?' Server stopped early; try a smaller area.':(data.elements||[]).length>=LIMIT?' Hit result limit.':'';
+    $('status').textContent=`${rows.length} businesses around ${[place.name,place.country].filter(Boolean).join(', ')}, ${rows.filter(r=>r[1]).length} with phone.${note}`;
+  }catch(err){
+    $('status').textContent=abortCtrl?.signal?.aborted?'Search cancelled.':'Search failed: '+err.message;
+  }finally{
+    $('go').disabled=false;$('cancel').disabled=true;abortCtrl=null;
+  }
+};
+
+const exportRows=()=>shown.length?shown:rows;
+const tableData=()=>{
+  const src=exportRows();
+  return [[...HEAD,'Score','Status','Contacted on','Follow-up','Tags','Notes'],
+    ...src.map(r=>[...r,scoreLead(r),state(r),dates[key(r)]||'',followups[key(r)]||'',tagsMap[key(r)]||'',notes[key(r)]||''])];
+};
+
+$('xlsx').onclick=()=>{
+  if(!window.XLSX){$('status').textContent='Excel library unavailable (offline/blocked CDN). Use CSV, vCard, or Backup JSON.';return;}
+  const ws=XLSX.utils.aoa_to_sheet(tableData());
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Businesses');
+  XLSX.writeFile(wb,'businesses-v11.xlsx');
+};
+$('csv').onclick=()=>{
+  const clean=c=>'"'+(/^[=+\-@]/.test(String(c))?"'":'')+String(c).replace(/"/g,'""')+'"';
+  const text='\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+  a.download='businesses-v11.csv';a.click();
+};
+$('vcf').onclick=()=>{
+  const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
+  const cards=exportRows().map(r=>{
+    const phones=(r[1]||'').split(';').map(x=>x.trim()).filter(Boolean);
+    const lines=['BEGIN:VCARD','VERSION:3.0','FN:'+escV(r[0]),'ORG:'+escV(r[0])];
+    phones.forEach(p=>lines.push('TEL;TYPE=WORK,VOICE:'+escV(p)));
+    if(r[2]) lines.push('EMAIL:'+escV(r[2].split(';')[0].trim()));
+    if(r[3]) lines.push('URL:'+escV(r[3].split(';')[0].trim()));
+    if(r[7]) lines.push('ADR;TYPE=WORK:;;'+escV(r[7])+';;;;');
+    const note=[r[8]?'Category: '+r[8]:'',state(r)?'Status: '+state(r):'',notes[key(r)]||''].filter(Boolean).join(' | ');
+    if(note) lines.push('NOTE:'+escV(note));
+    lines.push('END:VCARD');
+    return lines.join('\r\n');
+  });
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([cards.join('\r\n')],{type:'text/vcard'}));
+  a.download='leads-v11.vcf';a.click();
+  toast(`Exported ${cards.length} contacts`);
+};
+$('json-exp').onclick=()=>{
+  const blob=new Blob([JSON.stringify({rows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns},null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='leads-backup-v11.json';a.click();
+};
+$('json-imp').onchange=async e=>{
+  const f=e.target.files[0];if(!f) return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(Array.isArray(d.rows)) rows=d.rows;
+    saved={...saved,...(d.saved||{})};
+    notes={...notes,...(d.notes||{})};
+    dates={...dates,...(d.dates||{})};
+    followups={...followups,...(d.followups||{})};
+    tagsMap={...tagsMap,...(d.tagsMap||{})};
+    historyMap={...historyMap,...(d.historyMap||{})};
+    if(Array.isArray(d.recentSearches)) recentSearches=d.recentSearches.slice(0,8);
+    if(Array.isArray(d.campaigns)) campaigns=d.campaigns.slice(0,12);
+    keep();renderRecent();renderCampaigns();fillCategories();render(true);
+    $('status').textContent='Backup restored.';
+  }catch{ $('status').textContent='Invalid backup JSON.'; }
+  e.target.value='';
+};
+</script>
+</body>
+</html>
