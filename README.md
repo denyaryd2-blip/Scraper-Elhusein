@@ -10,7 +10,7 @@ A single-file client-side web app for discovering local businesses from **OpenSt
 
 ## Deploy on GitHub Pages
 1. Create a repository and add `index.html`, `README.md`, and `.nojekyll` to the root.
-2. Go to **Settings ? Pages ? Build and deployment ? Source** and select **Deploy from a branch** (`main`, `/ (root)`).
+2. Go to **Settings → Pages → Build and deployment → Source** and select **Deploy from a branch** (`main`, `/ (root)`).
 
 ## Data & Privacy
 - CRM statuses, notes, templates, and history are stored locally in your browser (`localStorage`).
