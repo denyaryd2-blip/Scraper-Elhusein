@@ -1075,6 +1075,129 @@ $('json-imp').onchange=async e=>{
     };
   });
 }
-</script>
+</script
+  function normalizePhoneEG(phone = "") {
+  const digits = String(phone).replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("20") && digits.length >= 12) return digits;
+  if (digits.startsWith("0") && digits.length === 11) return "2" + digits;
+  return digits;
+}
+
+function extractFbId(url = "") {
+  const m = String(url).match(/facebook\.com\/(?:profile\.php\?id=)?(\d{6,})/);
+  return m ? m[1] : "";
+}
+
+function distanceMeters(a, b) {
+  if (!a?.lat || !a?.lon || !b?.lat || !b?.lon) return Infinity;
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function mergeLeadRecord(target, incoming) {
+  const fields = ["phone", "email", "website", "facebook", "instagram", "hours", "address", "category"];
+  for (const k of fields) {
+    const val = (incoming[k] || "").trim();
+    if (!val || val.includes("<<not-applicable>>")) continue;
+    if (!target[k] || target[k].includes("<<not-applicable>>")) {
+      target[k] = val;
+    }
+  }
+  target.score = Math.max(Number(target.score || 0), Number(incoming.score || 0));
+  target.tags = Array.from(new Set([...(target.tags || []), ...(incoming.tags || [])]));
+  if (incoming.notes && !target.notes?.includes(incoming.notes)) {
+    target.notes = [target.notes, incoming.notes].filter(Boolean).join(" | ");
+  }
+  return target;
+}
+
+function dedupeAndMergeLeads(leads) {
+  const kept = [];
+  let mergedCount = 0;
+
+  for (const raw of leads) {
+    const pKey = normalizePhoneEG(raw.phone);
+    const fbKey = extractFbId(raw.facebook || raw.website);
+    const nameKey = String(raw.name || "").trim().toLowerCase();
+
+    const match = kept.find((k) => {
+      const kp = normalizePhoneEG(k.phone);
+      const kfb = extractFbId(k.facebook || k.website);
+      const kname = String(k.name || "").trim().toLowerCase();
+      if (pKey && pKey.length >= 11 && kp === pKey) return true;
+      if (fbKey && kfb === fbKey) return true;
+      if (nameKey && kname === nameKey && distanceMeters(k, raw) <= 150) return true;
+      return false;
+    });
+
+    if (match) {
+      mergeLeadRecord(match, raw);
+      mergedCount += 1;
+    } else {
+      kept.push({ ...raw });
+    }
+  }
+  return { leads: kept, mergedCount };
+}
+  const BBOX_PRESETS = {
+  "Shibin El Qanater / Kafr Shebeen": "31.2200,30.2400,31.4200,30.3800",
+  "New Cairo (5th Settlement)": "31.3800,29.9600,31.5600,30.0900",
+  "Greater Cairo": "31.1200,29.9200,31.5800,30.2200",
+};
+
+function buildOvertureCli(bboxStr) {
+  return `"%USERPROFILE%\\.local\\bin\\uvx.exe" --python 3.13 overturemaps download --bbox=${bboxStr} -f geojson --type=place -o "%USERPROFILE%\\Downloads\\places.geojson"`;
+}
+
+function getViewportBbox(leafletMap) {
+  const b = leafletMap.getBounds();
+  const fmt = (n) => Number(n).toFixed(4);
+  return `${fmt(b.getWest())},${fmt(b.getSouth())},${fmt(b.getEast())},${fmt(b.getNorth())}`;
+}const WA_STORAGE_KEY = "lbf_v11_wa_log";
+
+function getTodayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function canSendWa(dailyLimit = 40, cooldownMs = 4000) {
+  const state = JSON.parse(localStorage.getItem(WA_STORAGE_KEY) || "{}");
+  const today = getTodayKey();
+  const count = state.date === today ? state.count || 0 : 0;
+  const elapsed = Date.now() - (state.lastSentAt || 0);
+  return {
+    allowed: count < dailyLimit && elapsed >= cooldownMs,
+    remaining: Math.max(0, dailyLimit - count),
+    waitSeconds: Math.max(0, Math.ceil((cooldownMs - elapsed) / 1000)),
+  };
+}
+
+function recordWaLaunch(countryCode = "20", phone = "") {
+  const normalized = normalizePhoneEG(phone);
+  if (!normalized || normalized.length < 11) return null; // skip truncated numbers
+  const full = normalized.startsWith(countryCode) ? normalized : `${countryCode}${normalized}`;
+
+  const state = JSON.parse(localStorage.getItem(WA_STORAGE_KEY) || "{}");
+  const today = getTodayKey();
+  const count = state.date === today ? (state.count || 0) + 1 : 1;
+  localStorage.setItem(WA_STORAGE_KEY, JSON.stringify({ date: today, count, lastSentAt: Date.now() }));
+  return full;
+}
+
+function scheduleFollowUp(lead, days) {
+  const d = new Date();
+  d.setDate(d.getDate() + Number(days));
+  lead.followUpDate = d.toISOString().slice(0, 10);
+  lead.activity = [...(lead.activity || []), `Follow-up +${days}d (${lead.followUpDate})`];
+  return lead;
+}
+  
+  
 </body>
 </html>
