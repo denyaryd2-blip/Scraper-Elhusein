@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Local business finder v12</title>
+<title>Local business finder v13</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
@@ -85,7 +85,7 @@ th{white-space:nowrap}
 <main>
   <header>
     <div>
-      <h1>Local business finder <span class="pill ok">v12</span></h1>
+      <h1>Local business finder <span class="pill ok">v13</span></h1>
       <div class="sub">Auto-failover Overpass, Nominatim fallback, saved campaigns, vCard/CSV/Excel/JSON exports, WA queue &amp; CRM.</div>
     </div>
     <div class="bar">
@@ -221,6 +221,7 @@ th{white-space:nowrap}
         <option value="msg3">Template 3</option>
       </select>
       <textarea id="msg" rows="2" style="flex:1;min-width:240px" aria-label="WhatsApp template" placeholder="Hi {name} ({category}), reaching out from…"></textarea>
+      <select id="via" aria-label="Open WhatsApp with"><option value="app">Open in WhatsApp app</option><option value="web">Open in WhatsApp Web</option><option value="page">Open wa.me page</option></select>
       <input id="cc" type="text" inputmode="numeric" style="flex:none;width:170px" aria-label="Country code" placeholder="Country code (e.g. 20)">
     </div>
     <div class="bar" style="margin-top:8px">
@@ -270,7 +271,7 @@ th{white-space:nowrap}
   </div>
 
   <p class="mini" style="margin-top:14px">
-    Data © OpenStreetMap contributors (ODbL). Imported places © Overture Maps Foundation. Assisted queue opens one <code>wa.me</code> tab at a time on click.
+    Data © OpenStreetMap contributors (ODbL). Imported places © Overture Maps Foundation. Assisted queue opens one WhatsApp chat at a time on click.
   </p>
 </main>
 
@@ -590,9 +591,15 @@ function waText(r){
   const name=r[0]==='(unnamed)'?'':r[0];
   return $('msg').value.replaceAll('{name}',name).replaceAll('{category}',(r[8]||'').replace(/_/g,' ')).replaceAll('{address}',r[7]||'');
 }
+function waURL(num,text){
+  const via=$('via').value,q='text='+encodeURIComponent(text);
+  if(via==='app') return 'whatsapp://send?phone='+num+'&'+q;
+  if(via==='web') return 'https://web.whatsapp.com/send?phone='+num+'&'+q;
+  return 'https://wa.me/'+num+'?'+q;
+}
 function waLinkFor(row){
   const num=waNumber(row);
-  return num?'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row)):'';
+  return num?waURL(num,waText(row)):'';
 }
 function link(parent,url,text){
   const a=parent.appendChild(document.createElement('a'));
@@ -605,7 +612,7 @@ function phoneLine(line,phone,row){
   link(line,'tel:'+latin(phone).replace(/[^\d+]/g,''),'Call');
   const num=normalizePhone(phone,ccCode());
   if(!num) return;
-  const url=()=>'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row));
+  const url=()=>waURL(num,waText(row));
   line.append(' · ');
   const a=link(line,url(),'WhatsApp');
   a.onclick=e=>{
@@ -626,6 +633,8 @@ function phoneLine(line,phone,row){
 $('msg').value=load('wa_'+$('slot').value);
 $('msg').oninput=()=>store('wa_'+$('slot').value,$('msg').value);
 $('slot').onchange=()=>{$('msg').value=load('wa_'+$('slot').value);};
+$('via').value=load('wa_via')||'app';
+$('via').onchange=()=>{store('wa_via',$('via').value);syncQueueBar();render();};
 $('cc').value=load('wa_cc');
 $('cc').onchange=()=>{store('wa_cc',$('cc').value);syncQueueBar();render();};
 $('wa-limit').value=load('wa_limit')||40;
@@ -756,7 +765,7 @@ $('q-open-wa').onclick=()=>{
   const row=queue[queueIdx];if(!row) return;
   const url=waLinkFor(row);if(!url||!canSendWa().allowed) return;
   recordWaLaunch();
-  window.open(url,'_blank','noopener');
+  if(url.startsWith('whatsapp:')) location.href=url; else window.open(url,'_blank','noopener');
   const k=key(row);
   dates[k]=today();
   if(state(row)==='New') saved[k]='Contacted';
@@ -1306,17 +1315,17 @@ $('xlsx').onclick=()=>{
   ws['!cols']=[28,20,24,28,24,24,20,32,16,30,7,14,13,12,18,40].map(wch=>({wch}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Businesses');
-  XLSX.writeFile(wb,'businesses-v12.xlsx');
+  XLSX.writeFile(wb,'businesses-v13.xlsx');
 };
 $('csv').onclick=()=>{
   if(nothing()) return;
   const clean=c=>{
     let v=String(c);
-    if(/^\+[\d\s().;\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v; // keep phones as text in Excel
+    if(/^\+[\d\s().;+\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v; // keep phones as text in Excel
     else if(/^[=+\-@\t\r]/.test(v)) v="'"+v; // block formula injection
     return '"'+v.replace(/"/g,'""')+'"';
   };
-  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v12.csv');
+  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v13.csv');
 };
 $('vcf').onclick=()=>{
   const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
@@ -1333,13 +1342,13 @@ $('vcf').onclick=()=>{
     lines.push('END:VCARD');
     return lines.join('\r\n');
   });
-  download(cards.join('\r\n'),'text/vcard','leads-v12.vcf');
+  download(cards.join('\r\n'),'text/vcard','leads-v13.vcf');
   toast(`Exported ${cards.length} contacts`);
 };
 $('json-exp').onclick=()=>{
   snapshotLeads();
   const templates={msg:load('wa_msg'),msg2:load('wa_msg2'),msg3:load('wa_msg3')};
-  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v12.json');
+  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v13.json');
 };
 const cleanRows=list=>(Array.isArray(list)?list:[])
   .filter(r=>Array.isArray(r)&&r.length===10&&String(r[9]).startsWith('https://www.openstreetmap.org/?mlat='))
