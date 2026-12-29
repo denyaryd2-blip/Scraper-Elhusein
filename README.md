@@ -1,4 +1,4 @@
-# Local Business Finder (v10)
+# Local Business Finder (v25)
 
 A single-file client-side web app for discovering local businesses from **OpenStreetMap** (via Overpass with auto-failover and Photon/Nominatim geocoding) and enriching them with **Overture Maps** GeoJSON imports.
 
