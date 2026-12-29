@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#0b6b57">
-<title>Local business finder v21</title>
+<title>Local business finder v22</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
@@ -93,8 +93,8 @@ th{white-space:nowrap}
 <main>
   <header>
     <div>
-      <h1>Local business finder <span class="pill ok">v21</span></h1>
-      <div class="sub">Phone-only Excel/CSV &amp; paste campaigns, single-campaign exports, invalid-number audit, auto-failover Overpass, WA queue &amp; CRM.</div>
+      <h1>Local business finder <span class="pill ok">v22</span></h1>
+      <div class="sub">Phone-only Excel/CSV &amp; paste campaigns, clear-all search reset, single-campaign exports, WA queue &amp; CRM.</div>
     </div>
     <div class="bar">
       <button id="install" type="button" style="display:none">Install app</button>
@@ -157,6 +157,7 @@ th{white-space:nowrap}
       <strong>Saved campaigns</strong>
       <input id="camp-name" type="text" placeholder="Campaign name (e.g. Banha Phone Blast)" aria-label="Campaign name">
       <button id="save-camp" type="button" disabled>Save current results</button>
+      <button id="clear-camps" type="button" class="ghost">Clear campaigns</button>
     </div>
     <div class="row" id="camp-list" style="margin-bottom:0;flex-direction:column;align-items:stretch"></div>
   </div>
@@ -296,6 +297,7 @@ th{white-space:nowrap}
     <button id="apply-bulk" type="button" class="ghost" disabled>Apply</button>
     <button id="copy-phones" type="button" class="ghost" disabled>Copy phones</button>
     <button id="copy-emails" type="button" class="ghost" disabled>Copy emails</button>
+    <button id="clear-search" type="button" class="ghost">Clear all search</button>
     <button id="clear-data" type="button" class="ghost">Clear saved leads</button>
   </div>
 
@@ -728,6 +730,15 @@ function renderCampaigns(){
   });
 }
 renderCampaigns();
+
+$('clear-camps').onclick=async()=>{
+  if(!campaigns.length){toast('No campaigns to clear.');return;}
+  if(!confirm('Delete all saved campaigns?')) return;
+  campaigns=[];
+  try{await idb.set('campaigns',[]);}catch{}
+  try{localStorage.removeItem('savedCampaigns');}catch{}
+  renderCampaigns();toast('All campaigns cleared');
+};
 
 function saveCampaignWithName(name,srcRows){
   if(!srcRows.length) return;
@@ -1293,6 +1304,25 @@ $('copy-emails').onclick=()=>{
   navigator.clipboard?.writeText(list.join('\n'));
   toast(`Copied ${list.length} emails`);
 };
+$('clear-search').onclick=async()=>{
+  if(!confirm('Clear all current search results, recent searches, filters, and map pins?')) return;
+  abortCtrl?.abort();
+  rows=[];shown=[];beforeCRM=null;lastPlace=null;pin=null;lastBoundsSig='';
+  selected.clear();queue=[];skippedQueue=[];queueIdx=0;sortCol=-1;sortDir=1;page=0;
+  recentSearches=[];
+  $('city').value='';$('area').value='';$('area').onchange?.();
+  $('custom-tag').value='';$('one-name').value='';$('find').value='';
+  $('cat').length=1;$('only').value='';$('min-score').value='0';$('sort-m').value='';
+  for(const id of ['phone','email-only','web-only','no-web','due-only','dedupe-phone']) $(id).checked=false;
+  document.querySelectorAll('#quick-chips .chip').forEach(b=>b.classList.toggle('active',b.dataset.preset==='all'));
+  store('recentSearches','[]');
+  try{await idb.set('lastRows',[]);}catch{}
+  if(markersLayer) markersLayer.clearLayers();
+  if(radiusCircle&&map){map.removeLayer(radiusCircle);radiusCircle=null;}
+  syncQueueBar();renderRecent();render();
+  $('status').textContent='Cleared all searches, filters, and cached results.';
+  toast('All searches cleared');
+};
 $('clear-data').onclick=()=>{
   if(!confirm('Clear all saved lead statuses, follow-ups, tags, notes, and history?')) return;
   saved={};notes={};dates={};followups={};tagsMap={};historyMap={};leadRows={};if(beforeCRM){rows=beforeCRM;beforeCRM=null;fillCategories();}selected.clear();queue=[];skippedQueue=[];syncQueueBar();keep();render();toast('CRM data cleared');
@@ -1703,7 +1733,7 @@ $('xlsx').onclick=()=>{
   ws['!cols']=[28,20,24,28,24,24,20,32,16,30,7,14,13,12,18,40,28].map(wch=>({wch}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Businesses');
-  XLSX.writeFile(wb,'businesses-v21.xlsx');
+  XLSX.writeFile(wb,'businesses-v22.xlsx');
 };
 $('csv').onclick=()=>{
   if(nothing()) return;
@@ -1713,7 +1743,7 @@ $('csv').onclick=()=>{
     else if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
     return '"'+v.replace(/"/g,'""')+'"';
   };
-  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v21.csv');
+  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v22.csv');
 };
 $('vcf').onclick=()=>{
   const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
@@ -1730,13 +1760,13 @@ $('vcf').onclick=()=>{
     lines.push('END:VCARD');
     return lines.join('\r\n');
   });
-  download(cards.join('\r\n'),'text/vcard','leads-v21.vcf');
+  download(cards.join('\r\n'),'text/vcard','leads-v22.vcf');
   toast(`Exported ${cards.length} contacts`);
 };
 $('json-exp').onclick=()=>{
   snapshotLeads();
   const templates={msg:load('wa_msg'),msg2:load('wa_msg2'),msg3:load('wa_msg3')};
-  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v21.json');
+  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v22.json');
 };
 const cleanRows=list=>(Array.isArray(list)?list:[])
   .filter(r=>Array.isArray(r)&&r.length===10&&String(r[9]).startsWith('https://www.openstreetmap.org/?mlat='))
