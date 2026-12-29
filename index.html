@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Local business finder v13</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6b57">
+<title>Local business finder v21</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
@@ -29,8 +32,13 @@ button:disabled{opacity:.45;cursor:default}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .chip{padding:4px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:500}
 .chip.active{background:var(--go);color:var(--bg);border-color:var(--go)}
-.queue-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:8px;border:1px solid var(--go);background:color-mix(in srgb,var(--go) 10%,var(--card));margin-bottom:12px}
+.queue-bar{display:none;flex-direction:column;gap:8px;padding:12px;border-radius:8px;border:1px solid var(--go);background:color-mix(in srgb,var(--go) 10%,var(--card));margin-bottom:12px}
 .queue-bar.open{display:flex}
+.queue-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.queue-preview{font-size:12.5px;padding:7px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.drop-zone{border:1.5px dashed var(--line);border-radius:8px;padding:10px 12px;background:color-mix(in srgb,var(--soft) 55%,var(--card));margin-bottom:8px;transition:border-color .15s,background .15s}
+.drop-zone.drag{border-color:var(--go);background:color-mix(in srgb,var(--go) 12%,var(--card))}
+.camp-item{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--soft) 35%,var(--card))}
 #map{height:430px;border-radius:8px;border:1px solid var(--line);display:none;margin-bottom:12px}
 .table{overflow:auto;max-height:620px;background:var(--card);border:1px solid var(--line);border-radius:8px}
 table{width:100%;min-width:1440px;border-collapse:collapse;font-size:13.5px}
@@ -85,10 +93,11 @@ th{white-space:nowrap}
 <main>
   <header>
     <div>
-      <h1>Local business finder <span class="pill ok">v13</span></h1>
-      <div class="sub">Auto-failover Overpass, Nominatim fallback, saved campaigns, vCard/CSV/Excel/JSON exports, WA queue &amp; CRM.</div>
+      <h1>Local business finder <span class="pill ok">v21</span></h1>
+      <div class="sub">Phone-only Excel/CSV &amp; paste campaigns, single-campaign exports, invalid-number audit, auto-failover Overpass, WA queue &amp; CRM.</div>
     </div>
     <div class="bar">
+      <button id="install" type="button" style="display:none">Install app</button>
       <button id="view-table" type="button" class="active">Table</button>
       <button id="view-map" type="button" class="ghost">Map</button>
       <button id="view-split" type="button" class="ghost">Split</button>
@@ -100,7 +109,8 @@ th{white-space:nowrap}
   <div class="recent" id="recent-searches" aria-label="Recent searches"></div>
 
   <form id="f" class="row">
-    <input id="city" type="text" required placeholder="City, country (e.g. Cairo, Egypt)" aria-label="City">
+    <input id="city" type="text" required list="eg-list" placeholder="City (English or عربي)" aria-label="City">
+    <datalist id="eg-list"></datalist>
     <select id="area" aria-label="Where to search">
       <option value="">By city name</option>
       <option value="31.2200,30.2400,31.4200,30.3800">Shibin El Qanater / Kafr Shebeen</option>
@@ -122,10 +132,13 @@ th{white-space:nowrap}
       <option value="https://maps.vk.com/osm/tools/overpass/api/interpreter">Overpass: VK Maps</option>
     </select>
     <button id="go">Search</button>
+    <button id="gmaps" type="button" class="ghost">Search Google Maps</button>
     <button id="cancel" type="button" class="ghost" disabled>Cancel</button>
     <button id="xlsx" type="button" disabled>Excel</button>
     <button id="csv" type="button" disabled>CSV</button>
     <button id="vcf" type="button" disabled>vCard</button>
+    <button id="report" type="button">PDF report</button>
+    <input id="brand" type="text" placeholder="Your company name (for reports)" aria-label="Company name">
     <button id="json-exp" type="button" disabled>Backup JSON</button>
     <label class="button ghost" style="display:inline-flex;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:7px;cursor:pointer">
       Restore JSON <input id="json-imp" type="file" accept=".json" hidden>
@@ -137,15 +150,15 @@ th{white-space:nowrap}
     <button id="one-go" type="button" class="ghost">Find &amp; add</button>
   </div>
 
-  <p id="status" role="status">Enter a city and choose a business type.</p>
+  <p id="status" role="status">Enter a city and choose a business type, or drop a phone-only Excel/CSV sheet below.</p>
 
   <div class="panel" id="camp-panel" style="display:none">
-    <div class="row" style="margin-bottom:6px;align-items:center">
+    <div class="row" style="margin-bottom:8px;align-items:center">
       <strong>Saved campaigns</strong>
-      <input id="camp-name" type="text" placeholder="Campaign name (e.g. Cairo Cafés Q1)" aria-label="Campaign name">
+      <input id="camp-name" type="text" placeholder="Campaign name (e.g. Banha Phone Blast)" aria-label="Campaign name">
       <button id="save-camp" type="button" disabled>Save current results</button>
     </div>
-    <div class="row" id="camp-list" style="margin-bottom:0"></div>
+    <div class="row" id="camp-list" style="margin-bottom:0;flex-direction:column;align-items:stretch"></div>
   </div>
 
   <div class="panel" id="pipe-panel" style="display:none">
@@ -157,16 +170,33 @@ th{white-space:nowrap}
   </div>
 
   <div class="queue-bar" id="queue-bar">
-    <div>
-      <strong id="q-title">Assisted Queue</strong>
-      <div class="mini" id="q-sub">Select leads or start from filtered rows.</div>
+    <div class="queue-top">
+      <div>
+        <strong id="q-title">Assisted Queue</strong>
+        <div class="mini" id="q-sub">Select leads or start from filtered rows.</div>
+      </div>
+      <div class="bar">
+        <select id="q-slot" aria-label="Queue message template">
+          <option value="msg">Template 1</option>
+          <option value="msg2">Template 2</option>
+          <option value="msg3">Template 3</option>
+        </select>
+        <select id="q-followup" aria-label="Auto follow-up after send">
+          <option value="0">No auto follow-up</option>
+          <option value="1">+1 day follow-up</option>
+          <option value="3" selected>+3 days follow-up</option>
+          <option value="7">+7 days follow-up</option>
+        </select>
+        <button id="q-open-wa" type="button" title="Shortcut: Alt+O">Open WhatsApp &amp; log</button>
+        <button id="q-copy-link" type="button" class="ghost">Copy wa.me link</button>
+        <button id="q-copy-msg" type="button" class="ghost">Copy message</button>
+        <button id="q-replied" type="button" class="ghost">Mark replied</button>
+        <button id="q-skip" type="button" class="ghost" title="Shortcut: Alt+N">Skip</button>
+        <button id="q-requeue" type="button" class="ghost" style="display:none">Re-queue skipped</button>
+        <button id="q-stop" type="button" class="ghost">Stop</button>
+      </div>
     </div>
-    <div class="bar">
-      <button id="q-open-wa" type="button">Open WhatsApp &amp; log</button>
-      <button id="q-copy-msg" type="button" class="ghost">Copy message</button>
-      <button id="q-skip" type="button" class="ghost">Skip</button>
-      <button id="q-stop" type="button" class="ghost">Stop</button>
-    </div>
+    <div class="queue-preview" id="q-preview"></div>
   </div>
 
   <div class="stats" id="stats">
@@ -180,6 +210,25 @@ th{white-space:nowrap}
   </div>
 
   <div class="panel">
+    <div class="drop-zone" id="drop-zone">
+      <div class="row" style="margin-bottom:6px;align-items:center">
+        <strong>Drop phone-only Excel / CSV / GeoJSON here</strong>
+        <label>Import list (CSV/Excel): <input id="list-imp" type="file" accept=".csv,.xlsx,.xls"></label>
+        <label><input id="imp-auto-queue" type="checkbox" checked> Auto-queue on import</label>
+        <label>Add Overture GeoJSON: <input id="file" type="file" accept=".geojson,.json"></label>
+        <button id="wd-add" type="button">Add from Wikidata</button>
+        <a href="https://explore.overturemaps.org" target="_blank" rel="noopener" style="color:var(--go)">Overture Explorer</a>
+        <span class="mini" id="cmd-wrap">CLI: <code id="cmd" style="user-select:all">Search a city first.</code></span>
+        <button id="copy-cmd" type="button" class="ghost">Copy CLI</button>
+      </div>
+      <div class="row" style="margin-bottom:0;align-items:center">
+        <input id="paste-phones" type="text" placeholder="Quick paste numbers (e.g. 01012345678, 01198765432)" aria-label="Quick paste phone numbers">
+        <input id="paste-camp" type="text" style="flex:none;width:190px" placeholder="Campaign name (optional)" aria-label="Campaign name for pasted numbers">
+        <button id="paste-go" type="button" class="ghost">Load &amp; queue</button>
+        <button id="copy-invalid" type="button" class="ghost" disabled>Copy invalid phones</button>
+      </div>
+    </div>
+
     <div class="chips" id="quick-chips">
       <button type="button" class="chip active" data-preset="all">All leads</button>
       <button type="button" class="chip" data-preset="hot">Hot (70+ &amp; phone)</button>
@@ -207,26 +256,29 @@ th{white-space:nowrap}
       </select>
     </div>
 
-    <div class="row" style="margin-bottom:8px;align-items:center">
-      <label>Add Overture GeoJSON: <input id="file" type="file" accept=".geojson,.json"></label>
-      <a href="https://explore.overturemaps.org" target="_blank" rel="noopener" style="color:var(--go)">Overture Explorer</a>
-      <span class="mini" id="cmd-wrap">CLI: <code id="cmd" style="user-select:all">Search a city first.</code></span>
-      <button id="copy-cmd" type="button" class="ghost">Copy CLI</button>
-    </div>
-
     <div class="row" style="margin-bottom:0;align-items:flex-start">
       <select id="slot" aria-label="Saved message">
         <option value="msg">Template 1</option>
         <option value="msg2">Template 2</option>
         <option value="msg3">Template 3</option>
       </select>
-      <textarea id="msg" rows="2" style="flex:1;min-width:240px" aria-label="WhatsApp template" placeholder="Hi {name} ({category}), reaching out from…"></textarea>
+      <textarea id="msg" rows="2" style="flex:1;min-width:240px" aria-label="WhatsApp template" placeholder="Hi {name}, reaching out from…"></textarea>
       <select id="via" aria-label="Open WhatsApp with"><option value="app">Open in WhatsApp app</option><option value="web">Open in WhatsApp Web</option><option value="page">Open wa.me page</option></select>
       <input id="cc" type="text" inputmode="numeric" style="flex:none;width:170px" aria-label="Country code" placeholder="Country code (e.g. 20)">
     </div>
+    <div class="chips" id="tpl-tokens" style="margin-top:6px;margin-bottom:0">
+      <button type="button" class="chip" data-tok="{name}">+ {name}</button>
+      <button type="button" class="chip" data-tok="{category}">+ {category}</button>
+      <button type="button" class="chip" data-tok="{address}">+ {address}</button>
+      <button type="button" class="chip" data-tok="{phone}">+ {phone}</button>
+      <button type="button" class="chip" data-tok="{website}">+ {website}</button>
+      <button type="button" class="chip" data-tok="{score}">+ {score}</button>
+    </div>
     <div class="bar" style="margin-top:8px">
       <label class="mini">Daily WhatsApp limit <input id="wa-limit" type="number" min="1" max="500" style="width:80px"></label>
+      <label class="mini"><input id="q-landlines" type="checkbox"> Include landlines in queue</label>
       <span class="mini" id="wa-count"></span>
+      <span class="mini" id="phone-audit"></span>
     </div>
   </div>
 
@@ -309,9 +361,51 @@ th{white-space:nowrap}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const LIMIT=5000;
+const EG={
+'Cairo':'Downtown Cairo|وسط البلد|30.048|31.240|3;Nasr City|مدينة نصر|30.056|31.345|6;Heliopolis|مصر الجديدة|30.095|31.330|5;Maadi|المعادي|29.963|31.270|5;New Cairo|القاهرة الجديدة|30.020|31.480|10;Shubra|شبرا|30.090|31.245|3;Mokattam|المقطم|30.015|31.300|4;Helwan|حلوان|29.845|31.310|6;El Shorouk|الشروق|30.130|31.610|6;Badr City|مدينة بدر|30.136|31.715|6;New Administrative Capital|العاصمة الإدارية|30.020|31.740|12',
+'Giza':'Giza|الجيزة|30.010|31.210|5;Dokki|الدقي|30.038|31.212|2;Mohandessin|المهندسين|30.055|31.200|3;Haram|الهرم|29.990|31.150|5;6th of October|السادس من أكتوبر|29.965|30.930|12;Sheikh Zayed|الشيخ زايد|30.045|30.975|7;Imbaba|إمبابة|30.076|31.208|3;El Badrashein|البدرشين|29.852|31.275|4;El Ayyat|العياط|29.620|31.257|4',
+'Alexandria':'Alexandria|الإسكندرية|31.215|29.945|14;Agami|العجمي|31.095|29.765|6;New Borg El Arab|برج العرب الجديدة|30.870|29.580|10',
+'Qalyubia':'Banha|بنها|30.466|31.185|6;Qalyub|قليوب|30.180|31.206|4;Shubra El Kheima|شبرا الخيمة|30.125|31.245|6;El Obour|العبور|30.220|31.470|8;El Khanka|الخانكة|30.215|31.368|5;Shibin El Qanater|شبين القناطر|30.313|31.324|5;Toukh|طوخ|30.355|31.201|4;Qaha|قها|30.284|31.206|3;El Qanater El Khayreya|القناطر الخيرية|30.192|31.134|5;Kafr Shukr|كفر شكر|30.551|31.262|4',
+'Dakahlia':'Mansoura|المنصورة|31.040|31.380|7;Talkha|طلخا|31.055|31.378|4;Mit Ghamr|ميت غمر|30.719|31.260|5;Sinbellawein|السنبلاوين|30.885|31.461|4;Dikirnis|دكرنس|31.088|31.595|4;Belqas|بلقاس|31.215|31.358|4;Manzala|المنزلة|31.159|31.935|4',
+'Gharbia':'Tanta|طنطا|30.787|31.001|7;El Mahalla El Kubra|المحلة الكبرى|30.971|31.167|7;Kafr El Zayat|كفر الزيات|30.825|30.816|4;Zifta|زفتى|30.714|31.244|4;Samannoud|سمنود|30.962|31.241|4',
+'Sharqia':'Zagazig|الزقازيق|30.588|31.502|7;10th of Ramadan|العاشر من رمضان|30.297|31.745|12;Bilbeis|بلبيس|30.420|31.565|5;Minya El Qamh|منيا القمح|30.515|31.347|4;Abu Kabir|أبو كبير|30.726|31.671|4;Faqous|فاقوس|30.728|31.796|4',
+'Monufia':'Shibin El Kom|شبين الكوم|30.555|31.012|5;Menouf|منوف|30.466|30.934|4;Ashmoun|أشمون|30.297|30.976|4;Quesna|قويسنا|30.567|31.150|5;Sadat City|مدينة السادات|30.370|30.520|10',
+'Beheira':'Damanhour|دمنهور|31.036|30.469|6;Kafr El Dawwar|كفر الدوار|31.134|30.130|5;Rosetta|رشيد|31.404|30.417|4;Edku|إدكو|31.307|30.298|4;Itay El Baroud|إيتاي البارود|30.888|30.664|4',
+'Kafr El Sheikh':'Kafr El Sheikh|كفر الشيخ|31.111|30.939|6;Desouk|دسوق|31.132|30.647|4;Baltim|بلطيم|31.554|31.090|4',
+'Damietta':'Damietta|دمياط|31.418|31.814|5;New Damietta|دمياط الجديدة|31.437|31.670|6;Ras El Bar|رأس البر|31.510|31.828|4',
+'Canal and Suez':'Port Said|بورسعيد|31.260|32.295|8;Ismailia|الإسماعيلية|30.600|32.272|7;Suez|السويس|29.975|32.540|8;Ain Sokhna|العين السخنة|29.600|32.320|15',
+'Upper Egypt':'Fayoum|الفيوم|29.309|30.843|6;Beni Suef|بني سويف|29.070|31.098|6;Minya|المنيا|28.100|30.750|6;Mallawi|ملوي|27.731|30.842|4;Maghagha|مغاغة|28.648|30.842|4;Asyut|أسيوط|27.182|31.186|7;Sohag|سوهاج|26.557|31.695|6;Girga|جرجا|26.338|31.892|4;Akhmim|أخميم|26.562|31.745|4;Qena|قنا|26.160|32.716|6;Nag Hammadi|نجع حمادي|26.050|32.241|4;Luxor|الأقصر|25.696|32.644|7;Aswan|أسوان|24.089|32.900|7;Edfu|إدفو|24.978|32.876|4;Kom Ombo|كوم أمبو|24.476|32.935|4',
+'Red Sea and Sinai':'Hurghada|الغردقة|27.230|33.820|14;El Gouna|الجونة|27.395|33.678|5;Safaga|سفاجا|26.745|33.935|6;Marsa Alam|مرسى علم|25.068|34.890|6;Sharm El Sheikh|شرم الشيخ|27.915|34.330|15;Dahab|دهب|28.500|34.510|6;Nuweiba|نويبع|29.030|34.660|6;El Tor|الطور|28.240|33.620|5;El Arish|العريش|31.130|33.800|7',
+'Matrouh and New Valley':'Marsa Matrouh|مرسى مطروح|31.350|27.240|8;El Alamein|العلمين|30.830|28.955|10;Siwa|سيوة|29.203|25.520|6;Kharga|الخارجة|25.450|30.550|6;Dakhla (Mut)|الداخلة|25.495|28.979|5'
+};
+for(const [region,list] of Object.entries(EG)){
+  const group=$('area').appendChild(document.createElement('optgroup'));
+  group.label=region;
+  for(const item of list.split(';')){
+    const [en,ar,lat,lon,km]=item.split('|');
+    const dy=km/111,dx=dy/Math.cos(lat*Math.PI/180),name=en+' — '+ar;
+    group.appendChild(new Option(name,[+lon-dx,+lat-dy,+lon+dx,+lat+dy].map(v=>v.toFixed(4)).join(',')));
+    $('eg-list').appendChild(new Option(name));
+  }
+}
+$('city').addEventListener('input',()=>{
+  const match=[...$('area').options].find(o=>o.textContent===$('city').value);
+  if(match){$('area').value=match.value;$('city').value='';}
+  else if($('city').value) $('area').value='';
+  $('area').onchange?.();
+});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();
+  const b=$('install');b.style.display='';
+  b.onclick=()=>{e.prompt();b.style.display='none';};
+});
 const MIRRORS=[
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -320,8 +414,9 @@ const MIRRORS=[
 const HEAD=['Name','Phone','Email','Website','Facebook','Instagram','Hours','Address','Category','Map'];
 const STATES=['New','Contacted','Interested','Not interested','Do not contact'];
 const TYPES={
-  'All businesses':'shop office craft amenity=restaurant|cafe|fast_food|pharmacy|clinic|doctors|dentist|bank tourism=hotel|guest_house',
+  'All businesses':'shop office craft amenity=restaurant|cafe|fast_food|pharmacy|clinic|doctors|dentist|bank tourism=hotel|guest_house man_made=works industrial=factory',
   'Custom OSM filter':'__CUSTOM__',
+  'Factories & industry':'man_made=works industrial=factory building=industrial|factory|manufacture landuse=industrial __FACTORY_NAMES__',
   'Restaurants & fast food':'amenity=restaurant|fast_food',
   'Cafés':'amenity=cafe|ice_cream',
   'Pharmacies':'amenity=pharmacy shop=chemist',
@@ -350,7 +445,7 @@ for(const s of STATES){
 }
 $('type').onchange=()=>{$('custom-tag').style.display=$('type').value==='__CUSTOM__'?'':'none';};
 
-let rows=[],shown=[],selected=new Set(),queue=[],queueIdx=0,page=0,sortCol=-1,sortDir=1,activeKey=null,abortCtrl=null;
+let rows=[],shown=[],selected=new Set(),queue=[],skippedQueue=[],queueIdx=0,page=0,sortCol=-1,sortDir=1,activeKey=null,abortCtrl=null;
 let saved={},notes={},dates={},followups={},tagsMap={},historyMap={},recentSearches=[],campaigns=[];
 let map=null,markersLayer=null,radiusCircle=null,lastBoundsSig='',toastTimer=null;
 let leadRows={},beforeCRM=null,pin=null,lastPlace=null,keepTimer=null,queueTimer=null;
@@ -373,7 +468,7 @@ try{
   campaigns=JSON.parse(load('savedCampaigns')||'[]');
   leadRows=JSON.parse(load('leadRows')||'{}');
 }catch{}
-// Large data (campaigns, last results) lives in IndexedDB; localStorage is only ~5 MB.
+
 const idb={
   db:null,
   open(){return this.db||(this.db=new Promise((ok,no)=>{const q=indexedDB.open('lbf',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);}));},
@@ -382,7 +477,7 @@ const idb={
   set(k,v){return this.run('readwrite',x=>x.put(v,k));}
 };
 async function saveCampaigns(){
-  const list=campaigns.slice(0,12);
+  const list=campaigns.slice(0,20);
   try{await idb.set('campaigns',list);try{localStorage.removeItem('savedCampaigns');}catch{}}
   catch{store('savedCampaigns',JSON.stringify(list));}
 }
@@ -404,6 +499,7 @@ const keep=()=>{
 const keepSoon=()=>{clearTimeout(keepTimer);keepTimer=setTimeout(keep,400);};
 window.addEventListener('pagehide',()=>{if(keepTimer) keep();});
 const today=()=>new Date().toLocaleDateString('en-CA');
+const addDaysDate=days=>{const d=new Date();d.setDate(d.getDate()+Number(days));return d.toLocaleDateString('en-CA');};
 const nowStamp=()=>today()+' '+new Date().toTimeString().slice(0,5);
 const key=r=>r[0]+'|'+r[9];
 const state=r=>saved[key(r)]||'New';
@@ -411,7 +507,7 @@ const state=r=>saved[key(r)]||'New';
 /* ---------- phones ---------- */
 const DIAL={EG:'20',SA:'966',AE:'971',JO:'962',LB:'961',KW:'965',QA:'974',BH:'973',OM:'968',IQ:'964',MA:'212',DZ:'213',TN:'216',LY:'218',SD:'249',PS:'970',YE:'967',SY:'963',TR:'90',GB:'44',US:'1',CA:'1',FR:'33',DE:'49',IT:'39',ES:'34',IN:'91'};
 const MOBILE={'20':/^201[0125]\d{8}$/,'966':/^9665\d{8}$/,'971':/^9715\d{8}$/};
-const splitPhones=v=>String(v||'').split(/[;,]|\s\/\s/).map(x=>x.trim()).filter(Boolean);
+const splitPhones=v=>String(v||'').split(/[;,]|\s\/\s/).map(x=>x.replace(/\b(?:ext\.?|داخلي|تحويلة)\s*\d+/gi,'').trim()).filter(Boolean);
 const ccCode=()=>$('cc').value.replace(/\D/g,'');
 const latin=v=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 function normalizePhone(raw,code){
@@ -422,12 +518,17 @@ function normalizePhone(raw,code){
   else if(d.startsWith('00')) n=d.slice(2);
   else if(code&&d.startsWith('0')) n=code+d.slice(1);
   else if(code&&d.startsWith(code)&&d.length>=code.length+8) n=d;
+  else if(d.length>=8&&d.length<=15) n=d;
   if(code&&code!=='39'&&n.startsWith(code+'0')) n=code+n.slice(code.length+1);
   return n.length>=8&&n.length<=15?n:'';
 }
 const isMobile=n=>{const c=Object.keys(MOBILE).find(c=>n.startsWith(c));return !c||MOBILE[c].test(n);};
 const allNums=r=>splitPhones(r[1]).map(p=>normalizePhone(p,ccCode())).filter(Boolean);
-const waNumber=r=>{const n=allNums(r);return n.find(isMobile)||n[0]||'';};
+const waNumber=(r,includeLandlines=false)=>{
+  const n=allNums(r);
+  if(!n.length) return '';
+  return includeLandlines?n[0]:(n.find(isMobile)||n[0]);
+};
 function uniquePhones(list){
   const seen=new Map();
   for(const v of list) for(let p of splitPhones(v)){
@@ -438,6 +539,35 @@ function uniquePhones(list){
   }
   return [...seen.values()].join('; ');
 }
+function invalidPhonesList(){
+  const bad=[];
+  for(const r of rows){
+    for(const p of splitPhones(r[1])){
+      if(!normalizePhone(p,ccCode())) bad.push(p);
+    }
+  }
+  return [...new Set(bad)];
+}
+function updatePhoneAudit(){
+  const code=ccCode();
+  let wa=0,other=0,invalid=0;
+  for(const r of rows){
+    const nums=allNums(r);
+    if(!r[1]) continue;
+    if(!nums.length){invalid++;continue;}
+    if(nums.some(isMobile)) wa++; else other++;
+  }
+  $('phone-audit').textContent=rows.length
+    ?`WA-ready: ${wa} · Landline/other: ${other} · Invalid: ${invalid}${code?' (CC +'+code+')':''}`
+    :'';
+  $('copy-invalid').disabled=!invalidPhonesList().length;
+}
+$('copy-invalid').onclick=()=>{
+  const bad=invalidPhonesList();
+  if(!bad.length){toast('No invalid phones found');return;}
+  navigator.clipboard?.writeText(bad.join('\n'));
+  toast(`Copied ${bad.length} invalid phone(s)`);
+};
 
 /* ---------- duplicates ---------- */
 function distanceMeters(a,b){
@@ -450,7 +580,7 @@ const normName=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const fbId=u=>{const id=(String(u).match(/facebook\.com\/(?:profile\.php\?id=)?([\w.]{5,})/i)||[])[1]||'';return /^(pages|people|sharer|profile\.php|groups)$/i.test(id)?'':id.toLowerCase();};
 function matchKeys(r){
   const out=[],n=normName(r[0]),f=fbId(r[4]||r[3]);
-  if(n&&r[0]!=='(unnamed)') out.push(['n:'+n,150]);
+  if(n&&!/^\(unnamed/i.test(r[0])) out.push(['n:'+n,150]);
   if(f) out.push(['f:'+f,150]);
   for(const p of splitPhones(r[1])){const d=latin(p).replace(/\D/g,'');if(d.length>=9) out.push(['p:'+d.slice(-9),50]);}
   return out;
@@ -461,7 +591,6 @@ function moveCRM(from,to){
   for(const m of [saved,notes,dates,followups,tagsMap,historyMap]) if(m[from]!=null&&m[to]==null) m[to]=m[from];
   delete leadRows[from];
 }
-// Merges `extra` into `base`: same name/Facebook within 150 m, or same phone within 50 m.
 function mergeInto(base,extra){
   const index=new Map();
   const put=r=>{for(const [k] of matchKeys(r)){if(!index.has(k))index.set(k,[]);index.get(k).push(r);}};
@@ -502,7 +631,6 @@ function recordWaLaunch(){
   updateWaCount();
 }
 
-// Turns bare domains and social handles into safe https links ('' if not linkable).
 function toURL(col,v){
   if(/^https?:\/\//i.test(v)) return v;
   const site=col===4?'facebook':col===5?'instagram':'';
@@ -546,6 +674,29 @@ function renderRecent(){
 $('area').onchange=()=>{$('city').required=!$('area').value;};
 renderRecent();
 
+function rowsToSheetData(src){
+  return [[...HEAD,'Score','Status','Contacted on','Follow-up','Tags','Notes','Last activity'],
+    ...src.map(r=>[...r,scoreLead(r),state(r),dates[key(r)]||'',followups[key(r)]||'',tagsMap[key(r)]||'',notes[key(r)]||'',(historyMap[key(r)]||[])[0]||''])];
+}
+function exportCampaignFile(camp,format){
+  const name=(camp.name||'campaign').replace(/[^\w\u0600-\u06FF-]+/g,'_');
+  const data=rowsToSheetData(camp.rows);
+  if(format==='xlsx'&&window.XLSX){
+    const ws=XLSX.utils.aoa_to_sheet(data);
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,'Campaign');
+    XLSX.writeFile(wb,`${name}.xlsx`);
+    return;
+  }
+  const clean=c=>{
+    let v=String(c);
+    if(/^\+[\d\s().;+\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v;
+    else if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
+    return '"'+v.replace(/"/g,'""')+'"';
+  };
+  download('\ufeff'+data.map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv',`${name}.csv`);
+}
+
 function renderCampaigns(){
   const wrap=$('camp-list');wrap.textContent='';
   if(!campaigns.length){
@@ -553,28 +704,45 @@ function renderCampaigns(){
     wrap.appendChild(m);return;
   }
   campaigns.forEach((c,idx)=>{
-    const chip=document.createElement('div');chip.className='bar';
+    const item=document.createElement('div');item.className='camp-item';
     const b=document.createElement('button');b.type='button';b.className='chip';
     b.textContent=`${c.name} (${c.rows.length})`;
     b.onclick=()=>{
       rows=c.rows.map(r=>[...r]);resetView();
       render(true);saveResults();toast('Loaded campaign: '+c.name);
     };
+    const qBtn=document.createElement('button');qBtn.type='button';qBtn.className='ghost';qBtn.textContent='Queue';
+    qBtn.onclick=()=>{rows=c.rows.map(r=>[...r]);resetView();render(false);saveResults();startQueueFromPool(rows);};
+    const ren=document.createElement('button');ren.type='button';ren.className='ghost';ren.textContent='Rename';
+    ren.onclick=()=>{const next=prompt('New campaign name:',c.name);if(!next?.trim()) return;c.name=next.trim();saveCampaigns();renderCampaigns();};
+    const dup=document.createElement('button');dup.type='button';dup.className='ghost';dup.textContent='Duplicate';
+    dup.onclick=()=>{campaigns.splice(idx+1,0,{name:c.name+' (copy)',savedAt:nowStamp(),rows:c.rows.map(r=>[...r])});saveCampaigns();renderCampaigns();toast('Duplicated campaign');};
+    const expX=document.createElement('button');expX.type='button';expX.className='ghost';expX.textContent='Excel';
+    expX.onclick=()=>exportCampaignFile(c,'xlsx');
+    const expC=document.createElement('button');expC.type='button';expC.className='ghost';expC.textContent='CSV';
+    expC.onclick=()=>exportCampaignFile(c,'csv');
     const del=document.createElement('button');del.type='button';del.className='ghost';del.textContent='×';
     del.title='Delete campaign';
     del.onclick=()=>{if(!confirm(`Delete campaign "${c.name}"?`)) return;campaigns.splice(idx,1);saveCampaigns();renderCampaigns();};
-    chip.append(b,del);wrap.appendChild(chip);
+    item.append(b,qBtn,ren,dup,expX,expC,del);wrap.appendChild(item);
   });
 }
 renderCampaigns();
 
+function saveCampaignWithName(name,srcRows){
+  if(!srcRows.length) return;
+  const label=(name||'').trim()||`${$('city').value.trim()||'Phone Campaign'} — ${today()}`;
+  campaigns.unshift({name:label,savedAt:nowStamp(),rows:srcRows.slice(0,LIMIT).map(r=>[...r])});
+  campaigns=campaigns.slice(0,20);
+  saveCampaigns();renderCampaigns();
+  return label;
+}
+
 $('save-camp').onclick=()=>{
   if(!rows.length) return;
-  const name=($('camp-name').value.trim()||`${$('city').value.trim()||'Campaign'} — ${today()}`);
-  campaigns.unshift({name,savedAt:nowStamp(),rows:rows.slice(0,LIMIT).map(r=>[...r])});
-  campaigns=campaigns.slice(0,12);
+  const label=saveCampaignWithName($('camp-name').value,rows);
   $('camp-name').value='';
-  saveCampaigns();renderCampaigns();toast('Saved campaign: '+name);
+  toast('Saved campaign: '+label);
 };
 
 function scoreLead(r){
@@ -587,19 +755,36 @@ function scoreLead(r){
   if(r[7]) s+=10;
   return s;
 }
-function waText(r){
-  const name=r[0]==='(unnamed)'?'':r[0];
-  return $('msg').value.replaceAll('{name}',name).replaceAll('{category}',(r[8]||'').replace(/_/g,' ')).replaceAll('{address}',r[7]||'');
+function waText(r,slotId){
+  const tpl=slotId?load('wa_'+slotId):$('msg').value;
+  const rawName=(r[0]||'').trim();
+  const name=!rawName||rawName==='(unnamed)'||/^\(unnamed\s+\d+\)$/i.test(rawName)?'there':rawName;
+  const k=key(r);
+  const tokens={
+    '{name}':name,
+    '{raw_name}':/^\(unnamed/i.test(rawName)?'':rawName,
+    '{category}':(r[8]||'').replace(/_/g,' ').trim(),
+    '{address}':(r[7]||'').trim(),
+    '{phone}':(r[1]||'').trim(),
+    '{email}':(r[2]||'').trim(),
+    '{website}':(r[3]||'').trim(),
+    '{status}':state(r),
+    '{tags}':(tagsMap[k]||'').trim(),
+    '{score}':String(scoreLead(r))
+  };
+  let out=tpl;
+  for(const [tok,val] of Object.entries(tokens)) out=out.replaceAll(tok,val);
+  return out.replace(/\s{2,}/g,' ').trim();
 }
-function waURL(num,text){
-  const via=$('via').value,q='text='+encodeURIComponent(text);
+function waURL(num,text,forcePage=false){
+  const via=forcePage?'page':$('via').value,q='text='+encodeURIComponent(text);
   if(via==='app') return 'whatsapp://send?phone='+num+'&'+q;
   if(via==='web') return 'https://web.whatsapp.com/send?phone='+num+'&'+q;
   return 'https://wa.me/'+num+'?'+q;
 }
-function waLinkFor(row){
-  const num=waNumber(row);
-  return num?waURL(num,waText(row)):'';
+function waLinkFor(row,slotId,forcePage=false){
+  const num=waNumber(row,$('q-landlines').checked);
+  return num?waURL(num,waText(row,slotId),forcePage):'';
 }
 function link(parent,url,text){
   const a=parent.appendChild(document.createElement('a'));
@@ -621,24 +806,46 @@ function phoneLine(line,phone,row){
     recordWaLaunch();
     a.href=url();
     const k=key(row);
+    const days=Number($('q-followup').value)||0;
     setTimeout(()=>{
       dates[k]=today();
       if(state(row)==='New') saved[k]='Contacted';
-      addHist(k,'Opened WhatsApp outreach');
+      if(days&&!followups[k]) followups[k]=addDaysDate(days);
+      addHist(k,`Opened WhatsApp (${$('slot').selectedOptions[0]?.textContent||'Template'})`);
       keep();render();
     });
   };
 }
 
 $('msg').value=load('wa_'+$('slot').value);
-$('msg').oninput=()=>store('wa_'+$('slot').value,$('msg').value);
-$('slot').onchange=()=>{$('msg').value=load('wa_'+$('slot').value);};
+$('q-slot').value=$('slot').value;
+$('msg').oninput=()=>{store('wa_'+$('slot').value,$('msg').value);syncQueueBar();};
+$('slot').onchange=()=>{
+  $('msg').value=load('wa_'+$('slot').value);
+  $('q-slot').value=$('slot').value;
+  syncQueueBar();
+};
+$('q-slot').onchange=()=>{
+  $('slot').value=$('q-slot').value;
+  $('msg').value=load('wa_'+$('slot').value);
+  syncQueueBar();
+};
+document.querySelectorAll('#tpl-tokens [data-tok]').forEach(b=>{
+  b.onclick=()=>{
+    const ta=$('msg'),tok=b.dataset.tok,start=ta.selectionStart??ta.value.length,end=ta.selectionEnd??ta.value.length;
+    ta.value=ta.value.slice(0,start)+tok+ta.value.slice(end);
+    store('wa_'+$('slot').value,ta.value);
+    ta.focus();ta.setSelectionRange(start+tok.length,start+tok.length);
+    syncQueueBar();
+  };
+});
 $('via').value=load('wa_via')||'app';
 $('via').onchange=()=>{store('wa_via',$('via').value);syncQueueBar();render();};
 $('cc').value=load('wa_cc');
-$('cc').onchange=()=>{store('wa_cc',$('cc').value);syncQueueBar();render();};
+$('cc').onchange=()=>{store('wa_cc',$('cc').value);updatePhoneAudit();syncQueueBar();render();};
 $('wa-limit').value=load('wa_limit')||40;
 $('wa-limit').onchange=()=>{store('wa_limit',$('wa-limit').value);updateWaCount();syncQueueBar();};
+$('q-landlines').onchange=()=>syncQueueBar();
 updateWaCount();
 
 function fillCategories(){
@@ -678,12 +885,15 @@ function updateStats(){
   $('s-contacted').textContent=rows.filter(r=>['Contacted','Interested'].includes(state(r))).length;
   $('s-followup').textContent=rows.filter(r=>{const d=followups[key(r)];return d&&d<=t&&state(r)!=='Do not contact';}).length;
   $('s-avg').textContent=avg;
+  updatePhoneAudit();
   renderPipeline();
 }
 
 function parseCoords(url){
-  const m=url.match(/mlat=([-\d.]+)&mlon=([-\d.]+)/);
-  return m?[Number(m[1]),Number(m[2])]:null;
+  const m=String(url||'').match(/mlat=([-\d.]+)&mlon=([-\d.]+)/);
+  if(!m) return null;
+  const lat=Number(m[1]),lon=Number(m[2]);
+  return Number.isFinite(lat)&&Number.isFinite(lon)?[lat,lon]:null;
 }
 function statusColor(st){
   if(st==='Interested') return '#0b6b57';
@@ -697,7 +907,14 @@ function renderMap(forceFit=false){
   if(!window.L||getComputedStyle($('map')).display==='none') return;
   if(!map){
     map=L.map('map').setView([30.0444,31.2357],11);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
+    const tiles=()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
+    if(location.protocol==='file:'&&L.maplibreGL){
+      try{
+        map.setMaxZoom(19);
+        L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty'}).addTo(map);
+        map.attributionControl.addAttribution('OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors');
+      }catch(e){tiles();}
+    }else tiles();
     markersLayer=L.layerGroup().addTo(map);
     map.on('click',e=>{
       const meters=(Number($('km').value)||5)*1000;
@@ -713,7 +930,7 @@ function renderMap(forceFit=false){
   const bounds=[];
   for(const r of shown.slice(0,1500)){
     const c=parseCoords(r[9]);
-    if(!c) continue;
+    if(!c||c[0]===0) continue;
     bounds.push(c);
     const st=state(r);
     const k=encodeURIComponent(key(r));
@@ -735,49 +952,90 @@ function renderMap(forceFit=false){
 function syncQueueBar(){
   clearTimeout(queueTimer);
   const bar=$('queue-bar');
-  if(!queue.length||queueIdx>=queue.length){bar.classList.remove('open');return;}
+  if(!queue.length||queueIdx>=queue.length){
+    bar.classList.remove('open');
+    $('q-requeue').style.display=skippedQueue.length?'':'none';
+    return;
+  }
   bar.classList.add('open');
   const row=queue[queueIdx];
-  const url=waLinkFor(row);
+  const num=waNumber(row,$('q-landlines').checked);
+  const url=waLinkFor(row,$('q-slot').value);
+  const skipNote=skippedQueue.length?` · ${skippedQueue.length} skipped`:'';
   $('q-title').textContent=`Queue ${queueIdx+1}/${queue.length}: ${row[0]}`;
   const g=canSendWa();
-  $('q-sub').textContent=url?`+${waNumber(row)} · Opened today ${g.count}/${g.limit}`:'No valid WhatsApp number (set country code or skip)';
+  $('q-sub').textContent=url?`+${num} · Opened today ${g.count}/${g.limit}${skipNote}`:`No valid WhatsApp number (set country code or skip)${skipNote}`;
+  $('q-preview').textContent=waText(row,$('q-slot').value)||'(Empty template — type a message in the template box above)';
   $('q-open-wa').disabled=!url||!g.allowed;
+  $('q-copy-link').disabled=!url;
+  $('q-requeue').style.display=skippedQueue.length?'':'none';
   $('q-open-wa').textContent=g.allowed?'Open WhatsApp & log':waBlocked(g);
   if(g.wait&&g.count<g.limit) queueTimer=setTimeout(syncQueueBar,1000);
 }
 
-$('start-queue').onclick=()=>{
-  const pool=selected.size?rows.filter(r=>selected.has(key(r))):shown;
+function startQueueFromPool(pool){
   const blocked=new Set([...rows,...Object.values(leadRows)].filter(r=>state(r)==='Do not contact').flatMap(allNums));
   const taken=new Set();
+  skippedQueue=[];
   queue=pool.filter(r=>{
-    const n=waNumber(r);
-    if(!n||!isMobile(n)||taken.has(n)||blocked.has(n)||state(r)==='Do not contact') return false;
+    const n=waNumber(r,$('q-landlines').checked);
+    if(!n||taken.has(n)||blocked.has(n)||state(r)==='Do not contact') return false;
     if(!selected.size&&(state(r)==='Not interested'||dates[key(r)]===today())) return false;
     taken.add(n);return true;
   });
   queueIdx=0;
-  if(!queue.length){toast('No leads to queue: need a WhatsApp mobile number (check the country code).');}
+  if(!queue.length){toast('No leads to queue: need a WhatsApp number (check country code or landlines).');}
   syncQueueBar();render();
-};
+}
+
+$('start-queue').onclick=()=>startQueueFromPool(selected.size?rows.filter(r=>selected.has(key(r))):shown);
 $('q-open-wa').onclick=()=>{
   const row=queue[queueIdx];if(!row) return;
-  const url=waLinkFor(row);if(!url||!canSendWa().allowed) return;
+  const slot=$('q-slot').value;
+  const url=waLinkFor(row,slot);if(!url||!canSendWa().allowed) return;
   recordWaLaunch();
   if(url.startsWith('whatsapp:')) location.href=url; else window.open(url,'_blank','noopener');
   const k=key(row);
+  const days=Number($('q-followup').value)||0;
   dates[k]=today();
   if(state(row)==='New') saved[k]='Contacted';
-  addHist(k,'Opened WhatsApp from queue');
+  if(days) followups[k]=addDaysDate(days);
+  addHist(k,`Opened WhatsApp (${$('q-slot').selectedOptions[0]?.textContent||'Template'}${days?', follow-up +'+days+'d':''})`);
   keep();queueIdx++;syncQueueBar();render();
+};
+$('q-copy-link').onclick=()=>{
+  const row=queue[queueIdx];if(!row) return;
+  const url=waLinkFor(row,$('q-slot').value,true);
+  if(!url){toast('No valid WhatsApp number');return;}
+  navigator.clipboard?.writeText(url);toast('Copied wa.me link');
 };
 $('q-copy-msg').onclick=()=>{
   const row=queue[queueIdx];if(!row) return;
-  navigator.clipboard?.writeText(waText(row));toast('Copied message');
+  navigator.clipboard?.writeText(waText(row,$('q-slot').value));toast('Copied message');
 };
-$('q-skip').onclick=()=>{queueIdx++;syncQueueBar();render();};
-$('q-stop').onclick=()=>{queue=[];queueIdx=0;syncQueueBar();render();};
+$('q-replied').onclick=()=>{
+  const row=queue[queueIdx];if(!row) return;
+  const k=key(row);
+  saved[k]='Interested';dates[k]=today();delete followups[k];
+  addHist(k,'Marked replied -> Interested');
+  keep();queueIdx++;syncQueueBar();render();toast('Marked as Interested');
+};
+$('q-skip').onclick=()=>{
+  const row=queue[queueIdx];if(row) skippedQueue.push(row);
+  queueIdx++;syncQueueBar();render();
+};
+$('q-requeue').onclick=()=>{
+  if(!skippedQueue.length) return;
+  queue=[...skippedQueue];skippedQueue=[];queueIdx=0;
+  syncQueueBar();render();toast(`Re-queued ${queue.length} skipped leads`);
+};
+$('q-stop').onclick=()=>{queue=[];skippedQueue=[];queueIdx=0;syncQueueBar();render();};
+
+document.addEventListener('keydown',e=>{
+  if(!e.altKey||!queue.length||queueIdx>=queue.length) return;
+  if(e.key.toLowerCase()==='o'){e.preventDefault();$('q-open-wa').click();}
+  if(e.key.toLowerCase()==='n'){e.preventDefault();$('q-skip').click();}
+});
 
 function render(forceMapFit=false){
   const pageSize=Number($('page-size').value)||250;
@@ -816,7 +1074,7 @@ function render(forceMapFit=false){
     const val=r=>sortCol===10?scoreLead(r):sortCol===11?STATES.indexOf(state(r)):r[sortCol];
     shown=[...shown].sort((a,b)=>{
       const x=val(a),y=val(b);
-      if(x===''||y==='') return (x==='')-(y===''); // blanks always last
+      if(x===''||y==='') return (x==='')-(y==='');
       return (typeof x==='number'?x-y:x.localeCompare(y,undefined,{numeric:true}))*sortDir;
     });
   }
@@ -840,7 +1098,11 @@ function render(forceMapFit=false){
 
     row.forEach((cell,i)=>{
       const td=tr.insertCell();
-      if(i===9) return link(td,cell,'Map');
+      if(i===9){
+        if(parseCoords(cell)?.[0]&&/^https?:\/\//i.test(cell)){link(td,cell,'Map');td.append(' · ');}
+        link(td,googleURL(row),'Google');
+        return;
+      }
       if(i<1||i>5){td.textContent=cell;return;}
       for(const part of (i===1?splitPhones(cell):cell.split(';').map(x=>x.trim()).filter(Boolean))){
         const line=td.appendChild(document.createElement('div'));
@@ -929,8 +1191,8 @@ function openDrawer(row){
   $('d-followup').value=followups[k]||'';
   $('d-tags').value=tagsMap[k]||'';
   $('d-notes').value=notes[k]||'';
-  $('d-wa').value=waText(row);
-  $('d-map').href=row[9];
+  $('d-wa').value=waText(row,$('slot').value);
+  $('d-map').href=/^https?:\/\//i.test(row[9]||'')?row[9]:'#';
   renderHist(k);
   $('drawer').classList.add('open');
   $('drawer').setAttribute('aria-hidden','false');
@@ -962,12 +1224,11 @@ $('d-log-call').onclick=()=>{
   keep();renderHist(activeKey);render();toast('Call logged');
 };
 document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{
-  const d=new Date();d.setDate(d.getDate()+Number(b.dataset.days));
-  $('d-followup').value=b.dataset.days?d.toLocaleDateString('en-CA'):'';
+  $('d-followup').value=b.dataset.days?addDaysDate(b.dataset.days):'';
 });
 
 function resetView(){
-  beforeCRM=null;pin=null;selected.clear();queue=[];queueIdx=0;page=0;lastBoundsSig='';
+  beforeCRM=null;pin=null;selected.clear();queue=[];skippedQueue=[];queueIdx=0;page=0;lastBoundsSig='';
   if(document.querySelector('#quick-chips .active')?.dataset.preset==='crm') document.querySelectorAll('#quick-chips .chip').forEach(b=>b.classList.toggle('active',b.dataset.preset==='all'));
   fillCategories();syncQueueBar();
 }
@@ -1034,7 +1295,7 @@ $('copy-emails').onclick=()=>{
 };
 $('clear-data').onclick=()=>{
   if(!confirm('Clear all saved lead statuses, follow-ups, tags, notes, and history?')) return;
-  saved={};notes={};dates={};followups={};tagsMap={};historyMap={};leadRows={};if(beforeCRM){rows=beforeCRM;beforeCRM=null;fillCategories();}selected.clear();queue=[];syncQueueBar();keep();render();toast('CRM data cleared');
+  saved={};notes={};dates={};followups={};tagsMap={};historyMap={};leadRows={};if(beforeCRM){rows=beforeCRM;beforeCRM=null;fillCategories();}selected.clear();queue=[];skippedQueue=[];syncQueueBar();keep();render();toast('CRM data cleared');
 };
 
 function setView(mode){
@@ -1044,7 +1305,7 @@ function setView(mode){
   $('table-wrap').style.display=mode==='map'?'none':'';
   $('map').style.display=mode==='table'?'none':'block';
   $('map').style.height=mode==='split'?'300px':'450px';
-  $('map-note').style.display=mode!=='table'&&location.protocol==='file:'?'block':'none';
+  $('map-note').style.display=mode!=='table'&&location.protocol==='file:'&&!window.L?.maplibreGL?'block':'none';
   if(mode!=='table'&&!window.L) toast('Map library could not load. Check your connection.');
   renderMap(true);
 }
@@ -1086,7 +1347,9 @@ function overtureRows(geo){
     if(!(p.theme==='places'||p.type==='place'||p.basic_category||p.taxonomy||p.categories||p.confidence!=null)) continue;
     const name=json(p.names)?.primary||p['@name'];
     if(!name) continue;
-    const social=list(p.socials),a=list(p.addresses)[0]||{},[lon,lat]=g.coordinates;
+    const social=list(p.socials),a=list(p.addresses)[0]||{},coords=g.coordinates||[];
+    const [lon,lat]=coords;
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)) continue;
     out.push([String(name),list(p.phones).join('; '),list(p.emails).join('; '),list(p.websites).join('; '),
       social.filter(x=>/facebook\.com/i.test(x)).join('; '),social.filter(x=>/instagram\.com/i.test(x)).join('; '),'',
       [a.freeform,a.locality,a.postcode].filter(Boolean).join(' '),
@@ -1095,24 +1358,120 @@ function overtureRows(geo){
   return out;
 }
 
+function addExtra(extra,from,{campName='',autoQueue=false}={}){
+  if(beforeCRM) rows=beforeCRM;
+  beforeCRM=null;
+  const {added,filled}=mergeInto(rows,extra);
+  resetView();render(true);keep();saveResults();
+  if(campName) saveCampaignWithName(campName,extra);
+  $('status').textContent=`${from}: added ${added} contacts and enriched ${filled}.`;
+  if(autoQueue) startQueueFromPool(extra);
+}
+
+async function importSpreadsheetFile(file,{campName='',autoQueue=false}={}){
+  if(!window.XLSX) throw new Error('the spreadsheet library did not load. Check your connection.');
+  const book=/\.csv$/i.test(file.name)?XLSX.read(await file.text(),{type:'string',raw:true}):XLSX.read(await file.arrayBuffer(),{type:'array'});
+  let sheetName=book.SheetNames[0],sheet=XLSX.utils.sheet_to_json(book.Sheets[sheetName],{defval:''});
+  for(const s of book.SheetNames){
+    const candidate=XLSX.utils.sheet_to_json(book.Sheets[s],{defval:''});
+    if(candidate.length){sheetName=s;sheet=candidate;break;}
+  }
+  const extra=[];
+  let phoneCol='auto',nameCol='none';
+  for(const [idx,o] of sheet.entries()){
+    const keys=Object.keys(o);
+    const vals=Object.values(o).map(v=>String(v??'').replace(/^['\t]+/,'').trim()).filter(Boolean);
+    const get=re=>{const k=keys.find(k=>re.test(k.trim()));return k?{k,v:String(o[k]).replace(/^['\t]+/,'').trim()}:null;};
+    const pHit=get(/phone|mobile|^tel|whatsapp|هاتف|موبايل|تليفون|محمول/i);
+    if(pHit) phoneCol=pHit.k;
+    const phone=pHit?.v||vals.find(v=>/[\d٠-٩]{7,}/.test(v))||'';
+    const nHit=get(/^name$|business name|company name|^(business|company)$|^الاسم|^اسم|الشركة/i);
+    if(nHit) nameCol=nHit.k;
+    let name=nHit?.v||'';
+    if(!name) name=phone?`(unnamed ${idx+1})`:'';
+    if(!name&&!phone) continue;
+    const address=get(/address|street|عنوان/i)?.v||'';
+    let lat=parseFloat(get(/^lat/i)?.v),lon=parseFloat(get(/^(lon|lng)/i)?.v);
+    const at=parseCoords(get(/^map$/i)?.v);
+    if(at&&at[0]) [lat,lon]=at;
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)){
+      let h=0;for(const ch of `${idx}|${phone}|${address}`) h=(h*31+ch.codePointAt(0))>>>0;
+      lat=0;lon=(h%100000)/1000;
+    }
+    extra.push([name,phone,get(/mail|بريد|ايميل/i)?.v||'',get(/web|^site|url/i)?.v||'',get(/facebook/i)?.v||'',get(/instagram/i)?.v||'',get(/hours|مواعيد/i)?.v||'',address,get(/categor|^type$|industry|النشاط|الفئة/i)?.v||'',mapURL(lat,lon)]);
+  }
+  if(!extra.length) throw new Error('no phone numbers or names were found.');
+  const label=`${file.name} [${sheetName}: phone=${phoneCol}, name=${nameCol}]`;
+  addExtra(extra,label,{campName:campName||file.name.replace(/\.(csv|xlsx|xls)$/i,''),autoQueue});
+}
+
+$('wd-add').onclick=async()=>{
+  if(!lastPlace?.box){toast('Run a search first to set the area.');return;}
+  const [s,w,n,e]=lastPlace.box.split(',');
+  const query=`SELECT ?i ?iLabel ?c ?tel ?web ?mail ?kLabel WHERE{SERVICE wikibase:box{?i wdt:P625 ?c. bd:serviceParam wikibase:cornerWest "Point(${w} ${s})"^^geo:wktLiteral; wikibase:cornerEast "Point(${e} ${n})"^^geo:wktLiteral.} OPTIONAL{?i wdt:P1329 ?tel} OPTIONAL{?i wdt:P856 ?web} OPTIONAL{?i wdt:P968 ?mail} FILTER(BOUND(?tel)||BOUND(?web)||BOUND(?mail)) OPTIONAL{?i wdt:P31 ?k} SERVICE wikibase:label{bd:serviceParam wikibase:language "en,ar"}} LIMIT 1000`;
+  $('status').textContent='Asking Wikidata…';
+  try{
+    const data=await getJSON('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(query),{},60000);
+    const found=new Map();
+    for(const b of data.results.bindings){
+      const v=k=>b[k]?.value||'';
+      const at=v('c').match(/Point\(([-\d.]+) ([-\d.]+)\)/);
+      if(!at||found.has(v('i'))||/^Q\d+$/.test(v('iLabel'))) continue;
+      found.set(v('i'),[v('iLabel'),v('tel'),v('mail').replace('mailto:',''),v('web'),'','','','',v('kLabel'),mapURL(+at[2],+at[1])]);
+    }
+    addExtra([...found.values()],'Wikidata');
+  }catch(err){$('status').textContent='Wikidata failed: '+err.message;}
+};
+$('list-imp').onchange=async e=>{
+  const file=e.target.files[0];if(!file) return;
+  try{await importSpreadsheetFile(file,{autoQueue:$('imp-auto-queue').checked});}
+  catch(err){$('status').textContent='Import failed: '+err.message;}
+  e.target.value='';
+};
 $('file').onchange=async e=>{
   const file=e.target.files[0];if(!file) return;
   try{
     const extra=overtureRows(JSON.parse(await file.text()));
     if(!extra.length) throw new Error('no places were found in that file.');
-    if(beforeCRM) rows=beforeCRM;
-    beforeCRM=null;
-    const {added,filled}=mergeInto(rows,extra);
-    resetView();render(true);keep();saveResults();
-    $('status').textContent=`Added ${added} businesses and enriched ${filled}.`;
+    addExtra(extra,file.name,{autoQueue:$('imp-auto-queue').checked});
   }catch(err){$('status').textContent='Import failed: '+err.message;}
   e.target.value='';
 };
+$('paste-go').onclick=()=>{
+  const raw=$('paste-phones').value;
+  const parts=splitPhones(raw).flatMap(x=>x.split(/\r?\n/)).map(x=>x.trim()).filter(Boolean);
+  if(!parts.length){toast('Paste at least one phone number.');return;}
+  const extra=parts.map((phone,idx)=>{
+    let h=0;for(const ch of `${idx}|${phone}`) h=(h*31+ch.codePointAt(0))>>>0;
+    return [`(unnamed ${idx+1})`,phone,'','','','','','','',mapURL(0,(h%100000)/1000)];
+  });
+  const campName=$('paste-camp').value.trim()||`Pasted phones — ${today()}`;
+  addExtra(extra,'Quick paste',{campName,autoQueue:$('imp-auto-queue').checked});
+  $('paste-phones').value='';$('paste-camp').value='';
+};
+
+const dz=$('drop-zone');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
+dz.addEventListener('drop',async e=>{
+  const file=e.dataTransfer?.files?.[0];if(!file) return;
+  const autoQueue=$('imp-auto-queue').checked;
+  try{
+    if(/\.(geojson|json)$/i.test(file.name)){
+      const extra=overtureRows(JSON.parse(await file.text()));
+      if(!extra.length) throw new Error('no places were found in that file.');
+      addExtra(extra,file.name,{autoQueue});
+    }else{
+      await importSpreadsheetFile(file,{autoQueue});
+    }
+  }catch(err){$('status').textContent='Drop failed: '+err.message;}
+});
 
 function toRows(elements){
   const found=new Map();
   for(const x of elements){
     const t=x.tags||{},c=x.center||x;
+    if(!Number.isFinite(c?.lat)||!Number.isFinite(c?.lon)) continue;
     const all=(...names)=>[...new Set(names.map(n=>t[n]).filter(Boolean))];
     const first=(...names)=>all(...names)[0]||'';
     const phone=uniquePhones(all('phone','contact:phone','mobile','contact:mobile','contact:whatsapp'));
@@ -1121,7 +1480,7 @@ function toRows(elements){
     const row=[name,phone,first('email','contact:email'),first('website','contact:website','url'),
       first('contact:facebook','facebook'),first('contact:instagram','instagram'),first('opening_hours'),
       ['addr:housenumber','addr:street','addr:place','addr:suburb','addr:district','addr:city','addr:postcode'].map(n=>t[n]).filter(Boolean).join(' '),
-      ['shop','amenity','office','craft','tourism','healthcare','leisure'].filter(n=>t[n]).map(n=>t[n]==='yes'?n:t[n])[0]||'',mapURL(c.lat,c.lon)];
+      ['shop','amenity','office','craft','tourism','healthcare','leisure','industrial','man_made','building','landuse'].filter(n=>t[n]).map(n=>t[n]==='yes'?n:t[n])[0]||'',mapURL(c.lat,c.lon)];
     const id=name.toLowerCase()+'|'+c.lat.toFixed(3)+'|'+c.lon.toFixed(3);
     const old=found.get(id);
     if(old) old.forEach((v,i)=>{if(!v)old[i]=row[i];});
@@ -1202,6 +1561,44 @@ async function queryOverpass(query,signal){
   throw new Error('all Overpass servers failed ('+(lastErr?.message||'timeout')+')');
 }
 
+function googleURL(r){
+  const c=parseCoords(r[9]);
+  if(!c||!c[0]) return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((r[0]||'')+' '+(r[7]||''));
+  return r[0]==='(unnamed)'
+    ?'https://www.google.com/maps/search/?api=1&query='+c[0]+','+c[1]
+    :`https://www.google.com/maps/search/${encodeURIComponent(r[0])}/@${c[0]},${c[1]},17z`;
+}
+$('brand').value=load('lbf_brand');
+$('brand').oninput=()=>store('lbf_brand',$('brand').value);
+$('report').onclick=()=>{
+  if(!shown.length){toast('Search first, then create the report.');return;}
+  const n=f=>shown.filter(f).length;
+  const cards=[['Businesses',shown.length],['With phone',n(r=>r[1])],['With email',n(r=>r[2])],['With website',n(r=>r[3])],['Contacted',n(r=>state(r)==='Contacted')],['Interested',n(r=>state(r)==='Interested')]];
+  const counts=new Map();
+  for(const r of shown) counts.set(r[8]||'other',(counts.get(r[8]||'other')||0)+1);
+  const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const title=($('brand').value.trim()||'Business leads')+' — lead report';
+  const win=window.open('','_blank');
+  if(!win){toast('Allow pop-ups for this page, then try again.');return;}
+  win.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title>
+<style>body{font:12px/1.4 system-ui,sans-serif;color:#17332d;background:#fff;margin:24px}h1{margin:0;color:#0b6b57}.cards{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.cards div{border:1px solid #bfd0ca;border-radius:8px;padding:8px 14px}.cards b{display:block;font-size:20px}.bar{display:flex;gap:8px;align-items:center;margin:3px 0}.bar span{width:130px}.bar i{height:10px;background:#0b6b57}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border-bottom:1px solid #bfd0ca;padding:5px;text-align:start;vertical-align:top;overflow-wrap:anywhere}tr{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style>
+<h1 dir="auto">${esc(title)}</h1><p>${esc(new Date().toLocaleDateString('en-GB',{dateStyle:'long'}))}</p>
+<div class="cards">${cards.map(([k,v])=>`<div><b>${esc(v)}</b>${esc(k)}</div>`).join('')}</div>
+<h3>Top categories</h3>${top.map(([k,v])=>`<div class="bar"><span>${esc(k.replace(/_/g,' '))}</span><i style="width:${Math.round(v/top[0][1]*300)}px"></i>${esc(v)}</div>`).join('')}
+<table><thead><tr><th>Name<th>Phone<th>Email<th>Address<th>Status<th>Notes</tr></thead><tbody>${shown.map(r=>`<tr>${[r[0],r[1],r[2],r[7],state(r),notes[key(r)]||''].map(c=>`<td dir="auto">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+<p>Data © OpenStreetMap contributors (ODbL); imported places © Overture Maps Foundation and its sources.</p>`);
+  win.document.close();
+  setTimeout(()=>{win.focus();win.print();},300);
+};
+$('gmaps').onclick=()=>{
+  const area=$('area').value;
+  const where=area&&area!=='map'?$('area').selectedOptions[0].textContent:$('city').value.trim();
+  if(!where){toast('Type a city first.');return;}
+  const what=$('type').value==='__CUSTOM__'
+    ?$('custom-tag').value.replace(/[\w:]+=/g,'').replace(/[|_]/g,' ')
+    :$('type').selectedOptions[0].textContent.replace('All businesses','businesses');
+  window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(what+' in '+where),'_blank','noopener');
+};
 $('cancel').onclick=()=>abortCtrl?.abort();
 $('copy-cmd').onclick=()=>{navigator.clipboard?.writeText($('cmd').textContent);toast('Copied CLI command');};
 
@@ -1223,14 +1620,14 @@ $('f').onsubmit=async e=>{
     const box=[south-dy,west-dx,north+dy,east+dx].join(',');
     $('cmd').textContent=buildOvertureCli([west-dx,south-dy,east+dx,north+dy].map(v=>v.toFixed(4)).join(','));
     const parts=filters.map(f=>{
+      if(f==='__FACTORY_NAMES__') return `nwr["name"~"factory|مصنع|مصانع|صناعات",i][!"highway"][!"public_transport"][!"railway"][!"place"](${box});`;
       const [k,v]=f.split('=');
       return `nwr["${k}"${v?`~"^(${v})$"`:''}](${box});`;
     });
     const data=await queryOverpass(`[out:json][timeout:60];(${parts.join('')});out center ${LIMIT};`,ctrl.signal);
     const found=[];
     mergeInto(found,toRows(data.elements||[]));
-    // only now replace what is on screen, so a failed search loses nothing
-    rows=found;lastPlace={lat:place.lat,lon:place.lon};resetView();
+    rows=found;lastPlace={lat:place.lat,lon:place.lon,box};resetView();
     const dial=DIAL[String(place.countrycode||'').toUpperCase()];
     if(dial&&dial!==ccCode()){$('cc').value=dial;store('wa_cc',dial);toast('Country code set to '+dial);}
     const now={city:$('area').value?'':$('city').value.trim(),area:$('area').value==='map'?'':$('area').value,type:$('type').value,custom:$('custom-tag').value.trim(),km:$('km').value,label:$('type').selectedOptions[0]?.textContent||'Type'};
@@ -1256,7 +1653,7 @@ async function lookupPlaceByName(name,city,near){
   let url='https://photon.komoot.io/api/?limit=8&q='+encodeURIComponent(near?name:`${name}, ${city}`);
   if(near) url+=`&lat=${near.lat}&lon=${near.lon}`;
   const data=await getJSON(url,{},12000);
-  return (data.features||[]).filter(f=>['shop','amenity','office','craft','tourism','healthcare','leisure'].includes(f.properties?.osm_key));
+  return (data.features||[]).filter(f=>['shop','amenity','office','craft','tourism','healthcare','leisure','industrial','man_made','building','landuse'].includes(f.properties?.osm_key));
 }
 $('one-go').onclick=async()=>{
   const name=$('one-name').value.trim(),city=$('city').value.trim();
@@ -1270,7 +1667,7 @@ $('one-go').onclick=async()=>{
     if(!hits.length) throw new Error('no business with that name was found there.');
     const kind={N:'node',W:'way',R:'relation'};
     let found=[];
-    try{ // fetch full OSM tags (phone, website…) for the matches
+    try{
       const ids=hits.map(h=>`${kind[h.properties.osm_type]}(${h.properties.osm_id});`).join('');
       found=toRows((await queryOverpass(`[out:json][timeout:25];(${ids});out center;`)).elements||[]);
     }catch{}
@@ -1278,18 +1675,13 @@ $('one-go').onclick=async()=>{
       const p=h.properties,[lon,lat]=h.geometry.coordinates;
       return [p.name||name,'','','','','','',[p.housenumber,p.street,p.city].filter(Boolean).join(' '),p.osm_value||'',mapURL(lat,lon)];
     });
-    if(beforeCRM) rows=beforeCRM;
-    beforeCRM=null;
-    const {added,filled}=mergeInto(rows,found);
-    resetView();render(true);keep();saveResults();
+    addExtra(found,name);
     $('one-name').value='';
-    $('status').textContent=`Found ${found.length}: added ${added}, updated ${filled}.`;
   }catch(err){$('status').textContent='Lookup failed: '+err.message;}
   finally{$('one-go').disabled=false;}
 };
 $('one-name').addEventListener('keydown',e=>{if(e.key==='Enter') $('one-go').click();});
 
-// ticked rows if any, otherwise what the filters show
 const exportRows=()=>selected.size?rows.filter(r=>selected.has(key(r))):shown;
 function download(data,type,name){
   const a=document.createElement('a');
@@ -1302,30 +1694,26 @@ const nothing=()=>{
   if(selected.size) toast(`Exporting ${exportRows().length} ticked rows`);
   return false;
 };
-const tableData=()=>{
-  const src=exportRows();
-  return [[...HEAD,'Score','Status','Contacted on','Follow-up','Tags','Notes'],
-    ...src.map(r=>[...r,scoreLead(r),state(r),dates[key(r)]||'',followups[key(r)]||'',tagsMap[key(r)]||'',notes[key(r)]||''])];
-};
+const tableData=()=>rowsToSheetData(exportRows());
 
 $('xlsx').onclick=()=>{
   if(!window.XLSX){$('status').textContent='Excel library unavailable (offline/blocked CDN). Use CSV, vCard, or Backup JSON.';return;}
   if(nothing()) return;
   const ws=XLSX.utils.aoa_to_sheet(tableData());
-  ws['!cols']=[28,20,24,28,24,24,20,32,16,30,7,14,13,12,18,40].map(wch=>({wch}));
+  ws['!cols']=[28,20,24,28,24,24,20,32,16,30,7,14,13,12,18,40,28].map(wch=>({wch}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Businesses');
-  XLSX.writeFile(wb,'businesses-v13.xlsx');
+  XLSX.writeFile(wb,'businesses-v21.xlsx');
 };
 $('csv').onclick=()=>{
   if(nothing()) return;
   const clean=c=>{
     let v=String(c);
-    if(/^\+[\d\s().;+\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v; // keep phones as text in Excel
-    else if(/^[=+\-@\t\r]/.test(v)) v="'"+v; // block formula injection
+    if(/^\+[\d\s().;+\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v;
+    else if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
     return '"'+v.replace(/"/g,'""')+'"';
   };
-  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v13.csv');
+  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v21.csv');
 };
 $('vcf').onclick=()=>{
   const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
@@ -1342,13 +1730,13 @@ $('vcf').onclick=()=>{
     lines.push('END:VCARD');
     return lines.join('\r\n');
   });
-  download(cards.join('\r\n'),'text/vcard','leads-v13.vcf');
+  download(cards.join('\r\n'),'text/vcard','leads-v21.vcf');
   toast(`Exported ${cards.length} contacts`);
 };
 $('json-exp').onclick=()=>{
   snapshotLeads();
   const templates={msg:load('wa_msg'),msg2:load('wa_msg2'),msg3:load('wa_msg3')};
-  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v13.json');
+  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v21.json');
 };
 const cleanRows=list=>(Array.isArray(list)?list:[])
   .filter(r=>Array.isArray(r)&&r.length===10&&String(r[9]).startsWith('https://www.openstreetmap.org/?mlat='))
@@ -1368,9 +1756,10 @@ $('json-imp').onchange=async e=>{
     tagsMap={...tagsMap,...(d.tagsMap||{})};
     historyMap={...historyMap,...(d.historyMap||{})};
     if(Array.isArray(d.recentSearches)) recentSearches=d.recentSearches.slice(0,8);
-    if(Array.isArray(d.campaigns)) campaigns=d.campaigns.slice(0,12).map(c=>({name:String(c.name||'Campaign'),savedAt:c.savedAt,rows:cleanRows(c.rows)}));
+    if(Array.isArray(d.campaigns)) campaigns=d.campaigns.slice(0,20).map(c=>({name:String(c.name||'Campaign'),savedAt:c.savedAt,rows:cleanRows(c.rows)}));
     for(const [slot,text] of Object.entries(d.templates||{})) if(/^msg[23]?$/.test(slot)&&text) store('wa_'+slot,String(text));
     $('msg').value=load('wa_'+$('slot').value);
+    $('q-slot').value=$('slot').value;
     if(d.cc){$('cc').value=String(d.cc);store('wa_cc',$('cc').value);}
     resetView();keep();saveCampaigns();saveResults();renderRecent();renderCampaigns();render(true);
     $('status').textContent='Backup restored.';
@@ -1383,15 +1772,14 @@ $('json-imp').onchange=async e=>{
   try{
     const stored=await idb.get('campaigns'),legacy=load('savedCampaigns'),seen=new Set();
     campaigns=[...(legacy?campaigns:[]),...(Array.isArray(stored)?stored:[])]
-      .filter(c=>{const id=c.name+'|'+c.savedAt;return !seen.has(id)&&seen.add(id);}).slice(0,12);
+      .filter(c=>{const id=c.name+'|'+c.savedAt;return !seen.has(id)&&seen.add(id);}).slice(0,20);
     if(legacy) await saveCampaigns();
     const last=await idb.get('lastRows');
     if(!rows.length&&Array.isArray(last)&&last.length){
-      rows=last;fillCategories();
+      rows=cleanRows(last);fillCategories();
       $('status').textContent=`Restored ${rows.length} businesses from your last session.`;
     }
   }catch{}
-  // make leads tracked in older versions show up under "My saved leads"
   for(const c of campaigns) for(const r of c.rows) if(hasCRM(key(r))) leadRows[key(r)]=r;
   snapshotLeads();renderCampaigns();render(true);
   const due=Object.keys(leadRows).filter(k=>followups[k]&&followups[k]<=today()&&saved[k]!=='Do not contact').length;
