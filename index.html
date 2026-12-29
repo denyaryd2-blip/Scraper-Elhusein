@@ -3,10 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#0b6b57">
-<title>Local business finder v19</title>
+<title>Local business finder v13</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
@@ -69,6 +66,13 @@ th{white-space:nowrap}
 #city{flex:1 1 240px}
 #area{max-width:200px}
 #sort-m{display:none}
+.panel a,.drawer-card a{color:var(--go)}
+.drawer-card .field input,.drawer-card .field textarea{width:100%}
+.drawer-card summary{cursor:pointer;margin-bottom:8px;color:var(--go);font-weight:600}
+.due{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)}
+#activity{white-space:pre-line;margin:6px 0}
+#route-list{padding-inline-start:22px;margin:0}
+#route-list li{margin-bottom:10px}
 #map-note{display:none}
 @media(min-width:721px){td[data-label="Category"],td[data-label="Map"],td[data-label="Score"]{overflow-wrap:normal}}
 @media(max-width:720px){
@@ -88,11 +92,12 @@ th{white-space:nowrap}
 <main>
   <header>
     <div>
-      <h1>Local business finder <span class="pill ok">v19</span></h1>
+      <h1>Local business finder <span class="pill ok">v13</span></h1>
       <div class="sub">Auto-failover Overpass, Nominatim fallback, saved campaigns, vCard/CSV/Excel/JSON exports, WA queue &amp; CRM.</div>
     </div>
     <div class="bar">
-      <button id="install" type="button" style="display:none">Install app</button>
+      <button id="toggle-today" type="button" class="ghost">Today</button>
+      <button id="toggle-add" type="button" class="ghost">+ Add lead</button>
       <button id="view-table" type="button" class="active">Table</button>
       <button id="view-map" type="button" class="ghost">Map</button>
       <button id="view-split" type="button" class="ghost">Split</button>
@@ -104,10 +109,10 @@ th{white-space:nowrap}
   <div class="recent" id="recent-searches" aria-label="Recent searches"></div>
 
   <form id="f" class="row">
-    <input id="city" type="text" required list="eg-list" placeholder="City (English or عربي)" aria-label="City">
-    <datalist id="eg-list"></datalist>
+    <input id="city" type="text" required placeholder="City, country (e.g. Cairo, Egypt)" aria-label="City">
     <select id="area" aria-label="Where to search">
       <option value="">By city name</option>
+      <option value="me">Near me</option>
       <option value="31.2200,30.2400,31.4200,30.3800">Shibin El Qanater / Kafr Shebeen</option>
       <option value="31.3800,29.9600,31.5600,30.0900">New Cairo (5th Settlement)</option>
       <option value="31.1200,29.9200,31.5800,30.2200">Greater Cairo</option>
@@ -127,13 +132,10 @@ th{white-space:nowrap}
       <option value="https://maps.vk.com/osm/tools/overpass/api/interpreter">Overpass: VK Maps</option>
     </select>
     <button id="go">Search</button>
-    <button id="gmaps" type="button" class="ghost">Search Google Maps</button>
     <button id="cancel" type="button" class="ghost" disabled>Cancel</button>
     <button id="xlsx" type="button" disabled>Excel</button>
     <button id="csv" type="button" disabled>CSV</button>
     <button id="vcf" type="button" disabled>vCard</button>
-    <button id="report" type="button">PDF report</button>
-    <input id="brand" type="text" placeholder="Your company name (for reports)" aria-label="Company name">
     <button id="json-exp" type="button" disabled>Backup JSON</button>
     <label class="button ghost" style="display:inline-flex;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:7px;cursor:pointer">
       Restore JSON <input id="json-imp" type="file" accept=".json" hidden>
@@ -146,6 +148,39 @@ th{white-space:nowrap}
   </div>
 
   <p id="status" role="status">Enter a city and choose a business type.</p>
+
+  <div class="panel" id="today-panel" style="display:none">
+    <div class="bar" style="justify-content:space-between">
+      <strong>Today</strong>
+      <button id="ics-btn" type="button" class="ghost">Add follow-ups to calendar</button>
+    </div>
+    <div class="mini" id="activity"></div>
+    <div id="due-list"></div>
+  </div>
+
+  <div class="panel" id="add-panel" style="display:none">
+    <strong>Add a lead by hand</strong>
+    <form id="add-form" class="row" style="margin:8px 0 0">
+      <input id="a-name" type="text" required placeholder="Business name" aria-label="Business name">
+      <input id="a-phone" type="text" inputmode="tel" placeholder="Phone" aria-label="Phone">
+      <input id="a-email" type="text" placeholder="Email" aria-label="Email">
+      <input id="a-web" type="text" placeholder="Website" aria-label="Website">
+      <input id="a-cat" type="text" placeholder="Category (e.g. cafe)" aria-label="Category">
+      <input id="a-address" type="text" placeholder="Address" aria-label="Address">
+      <label style="align-self:center"><input id="a-here" type="checkbox"> Pin at my current location</label>
+      <button>Add lead</button>
+    </form>
+  </div>
+
+  <div class="panel" id="route-panel" style="display:none">
+    <div class="bar" style="justify-content:space-between">
+      <strong id="route-title">Visit route</strong>
+      <button id="route-close" type="button" class="ghost">Close</button>
+    </div>
+    <div class="mini">Ordered nearest-first by straight-line distance. Each Google Maps link covers up to 4 stops.</div>
+    <div class="bar" id="route-links" style="margin:8px 0"></div>
+    <ol id="route-list"></ol>
+  </div>
 
   <div class="panel" id="camp-panel" style="display:none">
     <div class="row" style="margin-bottom:6px;align-items:center">
@@ -217,8 +252,6 @@ th{white-space:nowrap}
 
     <div class="row" style="margin-bottom:8px;align-items:center">
       <label>Add Overture GeoJSON: <input id="file" type="file" accept=".geojson,.json"></label>
-      <button id="wd-add" type="button">Add from Wikidata</button>
-      <label>Import list (CSV/Excel): <input id="list-imp" type="file" accept=".csv,.xlsx,.xls"></label>
       <a href="https://explore.overturemaps.org" target="_blank" rel="noopener" style="color:var(--go)">Overture Explorer</a>
       <span class="mini" id="cmd-wrap">CLI: <code id="cmd" style="user-select:all">Search a city first.</code></span>
       <button id="copy-cmd" type="button" class="ghost">Copy CLI</button>
@@ -231,7 +264,6 @@ th{white-space:nowrap}
         <option value="msg3">Template 3</option>
       </select>
       <textarea id="msg" rows="2" style="flex:1;min-width:240px" aria-label="WhatsApp template" placeholder="Hi {name} ({category}), reaching out from…"></textarea>
-      <select id="via" aria-label="Open WhatsApp with"><option value="app">Open in WhatsApp app</option><option value="web">Open in WhatsApp Web</option><option value="page">Open wa.me page</option></select>
       <input id="cc" type="text" inputmode="numeric" style="flex:none;width:170px" aria-label="Country code" placeholder="Country code (e.g. 20)">
     </div>
     <div class="bar" style="margin-top:8px">
@@ -249,6 +281,7 @@ th{white-space:nowrap}
       <option value="11:1">Status</option>
     </select>
     <button id="start-queue" type="button" disabled>Start WA queue</button>
+    <button id="plan-route" type="button" class="ghost" disabled>Plan visit route</button>
     <select id="bulk-status" aria-label="Bulk status"><option value="">Set status…</option></select>
     <input id="bulk-tag" type="text" style="flex:none;width:180px" placeholder="Add tag to selected" aria-label="Bulk tag">
     <button id="apply-bulk" type="button" class="ghost" disabled>Apply</button>
@@ -281,7 +314,7 @@ th{white-space:nowrap}
   </div>
 
   <p class="mini" style="margin-top:14px">
-    Data © OpenStreetMap contributors (ODbL). Imported places © Overture Maps Foundation. Assisted queue opens one WhatsApp chat at a time on click.
+    Data © OpenStreetMap contributors (ODbL). Imported places © Overture Maps Foundation. Assisted queue opens one <code>wa.me</code> tab at a time on click.
   </p>
 </main>
 
@@ -294,6 +327,21 @@ th{white-space:nowrap}
       <button id="d-close" type="button" class="ghost">Close</button>
     </div>
     <div id="d-meta" class="mini" style="margin-bottom:12px"></div>
+    <div class="bar" style="margin-bottom:12px">
+      <button id="d-wa-open" type="button">Open WhatsApp</button>
+      <a id="d-call">Call</a>
+      <a id="d-gmaps" target="_blank" rel="noopener">Google Maps</a>
+      <a id="d-google" target="_blank" rel="noopener">Search Google</a>
+      <a id="d-dir" target="_blank" rel="noopener">Directions</a>
+    </div>
+    <details class="field" id="d-contact">
+      <summary>Edit contact details</summary>
+      <div class="field"><label>Name</label><input id="e-name"></div>
+      <div class="field"><label>Phone (separate several with ;)</label><input id="e-phone" inputmode="tel"></div>
+      <div class="field"><label>Email</label><input id="e-email"></div>
+      <div class="field"><label>Website</label><input id="e-web"></div>
+      <div class="field"><label>Address</label><input id="e-address"></div>
+    </details>
     <div class="field"><label>Status</label><select id="d-status"></select></div>
     <div class="field"><label>Follow-up date</label><input id="d-followup" type="date">
       <div class="bar" style="margin-top:6px">
@@ -319,52 +367,9 @@ th{white-space:nowrap}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
-<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const LIMIT=5000;
-// name|Arabic|lat|lon|radius in km
-const EG={
-'Cairo':'Downtown Cairo|وسط البلد|30.048|31.240|3;Nasr City|مدينة نصر|30.056|31.345|6;Heliopolis|مصر الجديدة|30.095|31.330|5;Maadi|المعادي|29.963|31.270|5;New Cairo|القاهرة الجديدة|30.020|31.480|10;Shubra|شبرا|30.090|31.245|3;Mokattam|المقطم|30.015|31.300|4;Helwan|حلوان|29.845|31.310|6;El Shorouk|الشروق|30.130|31.610|6;Badr City|مدينة بدر|30.136|31.715|6;New Administrative Capital|العاصمة الإدارية|30.020|31.740|12',
-'Giza':'Giza|الجيزة|30.010|31.210|5;Dokki|الدقي|30.038|31.212|2;Mohandessin|المهندسين|30.055|31.200|3;Haram|الهرم|29.990|31.150|5;6th of October|السادس من أكتوبر|29.965|30.930|12;Sheikh Zayed|الشيخ زايد|30.045|30.975|7;Imbaba|إمبابة|30.076|31.208|3;El Badrashein|البدرشين|29.852|31.275|4;El Ayyat|العياط|29.620|31.257|4',
-'Alexandria':'Alexandria|الإسكندرية|31.215|29.945|14;Agami|العجمي|31.095|29.765|6;New Borg El Arab|برج العرب الجديدة|30.870|29.580|10',
-'Qalyubia':'Banha|بنها|30.466|31.185|6;Qalyub|قليوب|30.180|31.206|4;Shubra El Kheima|شبرا الخيمة|30.125|31.245|6;El Obour|العبور|30.220|31.470|8;El Khanka|الخانكة|30.215|31.368|5;Shibin El Qanater|شبين القناطر|30.313|31.324|5;Toukh|طوخ|30.355|31.201|4;Qaha|قها|30.284|31.206|3;El Qanater El Khayreya|القناطر الخيرية|30.192|31.134|5;Kafr Shukr|كفر شكر|30.551|31.262|4',
-'Dakahlia':'Mansoura|المنصورة|31.040|31.380|7;Talkha|طلخا|31.055|31.378|4;Mit Ghamr|ميت غمر|30.719|31.260|5;Sinbellawein|السنبلاوين|30.885|31.461|4;Dikirnis|دكرنس|31.088|31.595|4;Belqas|بلقاس|31.215|31.358|4;Manzala|المنزلة|31.159|31.935|4',
-'Gharbia':'Tanta|طنطا|30.787|31.001|7;El Mahalla El Kubra|المحلة الكبرى|30.971|31.167|7;Kafr El Zayat|كفر الزيات|30.825|30.816|4;Zifta|زفتى|30.714|31.244|4;Samannoud|سمنود|30.962|31.241|4',
-'Sharqia':'Zagazig|الزقازيق|30.588|31.502|7;10th of Ramadan|العاشر من رمضان|30.297|31.745|12;Bilbeis|بلبيس|30.420|31.565|5;Minya El Qamh|منيا القمح|30.515|31.347|4;Abu Kabir|أبو كبير|30.726|31.671|4;Faqous|فاقوس|30.728|31.796|4',
-'Monufia':'Shibin El Kom|شبين الكوم|30.555|31.012|5;Menouf|منوف|30.466|30.934|4;Ashmoun|أشمون|30.297|30.976|4;Quesna|قويسنا|30.567|31.150|5;Sadat City|مدينة السادات|30.370|30.520|10',
-'Beheira':'Damanhour|دمنهور|31.036|30.469|6;Kafr El Dawwar|كفر الدوار|31.134|30.130|5;Rosetta|رشيد|31.404|30.417|4;Edku|إدكو|31.307|30.298|4;Itay El Baroud|إيتاي البارود|30.888|30.664|4',
-'Kafr El Sheikh':'Kafr El Sheikh|كفر الشيخ|31.111|30.939|6;Desouk|دسوق|31.132|30.647|4;Baltim|بلطيم|31.554|31.090|4',
-'Damietta':'Damietta|دمياط|31.418|31.814|5;New Damietta|دمياط الجديدة|31.437|31.670|6;Ras El Bar|رأس البر|31.510|31.828|4',
-'Canal and Suez':'Port Said|بورسعيد|31.260|32.295|8;Ismailia|الإسماعيلية|30.600|32.272|7;Suez|السويس|29.975|32.540|8;Ain Sokhna|العين السخنة|29.600|32.320|15',
-'Upper Egypt':'Fayoum|الفيوم|29.309|30.843|6;Beni Suef|بني سويف|29.070|31.098|6;Minya|المنيا|28.100|30.750|6;Mallawi|ملوي|27.731|30.842|4;Maghagha|مغاغة|28.648|30.842|4;Asyut|أسيوط|27.182|31.186|7;Sohag|سوهاج|26.557|31.695|6;Girga|جرجا|26.338|31.892|4;Akhmim|أخميم|26.562|31.745|4;Qena|قنا|26.160|32.716|6;Nag Hammadi|نجع حمادي|26.050|32.241|4;Luxor|الأقصر|25.696|32.644|7;Aswan|أسوان|24.089|32.900|7;Edfu|إدفو|24.978|32.876|4;Kom Ombo|كوم أمبو|24.476|32.935|4',
-'Red Sea and Sinai':'Hurghada|الغردقة|27.230|33.820|14;El Gouna|الجونة|27.395|33.678|5;Safaga|سفاجا|26.745|33.935|6;Marsa Alam|مرسى علم|25.068|34.890|6;Sharm El Sheikh|شرم الشيخ|27.915|34.330|15;Dahab|دهب|28.500|34.510|6;Nuweiba|نويبع|29.030|34.660|6;El Tor|الطور|28.240|33.620|5;El Arish|العريش|31.130|33.800|7',
-'Matrouh and New Valley':'Marsa Matrouh|مرسى مطروح|31.350|27.240|8;El Alamein|العلمين|30.830|28.955|10;Siwa|سيوة|29.203|25.520|6;Kharga|الخارجة|25.450|30.550|6;Dakhla (Mut)|الداخلة|25.495|28.979|5'
-};
-for(const [region,list] of Object.entries(EG)){
-  const group=$('area').appendChild(document.createElement('optgroup'));
-  group.label=region;
-  for(const item of list.split(';')){
-    const [en,ar,lat,lon,km]=item.split('|');
-    const dy=km/111,dx=dy/Math.cos(lat*Math.PI/180),name=en+' — '+ar;
-    group.appendChild(new Option(name,[+lon-dx,+lat-dy,+lon+dx,+lat+dy].map(v=>v.toFixed(4)).join(',')));
-    $('eg-list').appendChild(new Option(name));
-  }
-}
-$('city').addEventListener('input',()=>{
-  const match=[...$('area').options].find(o=>o.textContent===$('city').value);
-  if(match){$('area').value=match.value;$('city').value='';}
-  else if($('city').value) $('area').value='';
-  $('area').onchange?.();
-});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.addEventListener('beforeinstallprompt',e=>{
-  e.preventDefault();
-  const b=$('install');b.style.display='';
-  b.onclick=()=>{e.prompt();b.style.display='none';};
-});
 const MIRRORS=[
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -373,9 +378,8 @@ const MIRRORS=[
 const HEAD=['Name','Phone','Email','Website','Facebook','Instagram','Hours','Address','Category','Map'];
 const STATES=['New','Contacted','Interested','Not interested','Do not contact'];
 const TYPES={
-  'All businesses':'shop office craft amenity=restaurant|cafe|fast_food|pharmacy|clinic|doctors|dentist|bank tourism=hotel|guest_house man_made=works industrial=factory',
+  'All businesses':'shop office craft amenity=restaurant|cafe|fast_food|pharmacy|clinic|doctors|dentist|bank tourism=hotel|guest_house',
   'Custom OSM filter':'__CUSTOM__',
-  'Factories & industry':'man_made=works industrial=factory building=industrial|factory|manufacture landuse=industrial __FACTORY_NAMES__',
   'Restaurants & fast food':'amenity=restaurant|fast_food',
   'Cafés':'amenity=cafe|ice_cream',
   'Pharmacies':'amenity=pharmacy shop=chemist',
@@ -407,6 +411,7 @@ $('type').onchange=()=>{$('custom-tag').style.display=$('type').value==='__CUSTO
 let rows=[],shown=[],selected=new Set(),queue=[],queueIdx=0,page=0,sortCol=-1,sortDir=1,activeKey=null,abortCtrl=null;
 let saved={},notes={},dates={},followups={},tagsMap={},historyMap={},recentSearches=[],campaigns=[];
 let map=null,markersLayer=null,radiusCircle=null,lastBoundsSig='',toastTimer=null;
+let edits={},activeRow=null,routeStops=[];
 let leadRows={},beforeCRM=null,pin=null,lastPlace=null,keepTimer=null,queueTimer=null;
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -426,6 +431,7 @@ try{
   recentSearches=JSON.parse(load('recentSearches')||'[]');
   campaigns=JSON.parse(load('savedCampaigns')||'[]');
   leadRows=JSON.parse(load('leadRows')||'{}');
+  edits=JSON.parse(load('leadEdits')||'{}');
 }catch{}
 // Large data (campaigns, last results) lives in IndexedDB; localStorage is only ~5 MB.
 const idb={
@@ -447,6 +453,7 @@ const keep=()=>{
   clearTimeout(keepTimer);keepTimer=null;
   snapshotLeads();
   store('leadRows',JSON.stringify(leadRows));
+  store('leadEdits',JSON.stringify(edits));
   store('leadStatus',JSON.stringify(saved));
   store('leadNotes',JSON.stringify(notes));
   store('leadDates',JSON.stringify(dates));
@@ -611,7 +618,7 @@ function renderCampaigns(){
     const b=document.createElement('button');b.type='button';b.className='chip';
     b.textContent=`${c.name} (${c.rows.length})`;
     b.onclick=()=>{
-      rows=c.rows.map(r=>[...r]);resetView();
+      rows=applyEdits(c.rows.map(r=>[...r]));resetView();
       render(true);saveResults();toast('Loaded campaign: '+c.name);
     };
     const del=document.createElement('button');del.type='button';del.className='ghost';del.textContent='×';
@@ -645,15 +652,9 @@ function waText(r){
   const name=r[0]==='(unnamed)'?'':r[0];
   return $('msg').value.replaceAll('{name}',name).replaceAll('{category}',(r[8]||'').replace(/_/g,' ')).replaceAll('{address}',r[7]||'');
 }
-function waURL(num,text){
-  const via=$('via').value,q='text='+encodeURIComponent(text);
-  if(via==='app') return 'whatsapp://send?phone='+num+'&'+q;
-  if(via==='web') return 'https://web.whatsapp.com/send?phone='+num+'&'+q;
-  return 'https://wa.me/'+num+'?'+q;
-}
 function waLinkFor(row){
   const num=waNumber(row);
-  return num?waURL(num,waText(row)):'';
+  return num?'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row)):'';
 }
 function link(parent,url,text){
   const a=parent.appendChild(document.createElement('a'));
@@ -666,7 +667,7 @@ function phoneLine(line,phone,row){
   link(line,'tel:'+latin(phone).replace(/[^\d+]/g,''),'Call');
   const num=normalizePhone(phone,ccCode());
   if(!num) return;
-  const url=()=>waURL(num,waText(row));
+  const url=()=>'https://wa.me/'+num+'?text='+encodeURIComponent(waText(row));
   line.append(' · ');
   const a=link(line,url(),'WhatsApp');
   a.onclick=e=>{
@@ -687,8 +688,6 @@ function phoneLine(line,phone,row){
 $('msg').value=load('wa_'+$('slot').value);
 $('msg').oninput=()=>store('wa_'+$('slot').value,$('msg').value);
 $('slot').onchange=()=>{$('msg').value=load('wa_'+$('slot').value);};
-$('via').value=load('wa_via')||'app';
-$('via').onchange=()=>{store('wa_via',$('via').value);syncQueueBar();render();};
 $('cc').value=load('wa_cc');
 $('cc').onchange=()=>{store('wa_cc',$('cc').value);syncQueueBar();render();};
 $('wa-limit').value=load('wa_limit')||40;
@@ -751,14 +750,7 @@ function renderMap(forceFit=false){
   if(!window.L||getComputedStyle($('map')).display==='none') return;
   if(!map){
     map=L.map('map').setView([30.0444,31.2357],11);
-    const tiles=()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
-    if(location.protocol==='file:'&&L.maplibreGL){
-      try{
-        map.setMaxZoom(19);
-        L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty'}).addTo(map);
-        map.attributionControl.addAttribution('OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors');
-      }catch(e){tiles();}
-    }else tiles();
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
     markersLayer=L.layerGroup().addTo(map);
     map.on('click',e=>{
       const meters=(Number($('km').value)||5)*1000;
@@ -774,7 +766,7 @@ function renderMap(forceFit=false){
   const bounds=[];
   for(const r of shown.slice(0,1500)){
     const c=parseCoords(r[9]);
-    if(!c||c[0]===0) continue;
+    if(!c) continue;
     bounds.push(c);
     const st=state(r);
     const k=encodeURIComponent(key(r));
@@ -826,7 +818,7 @@ $('q-open-wa').onclick=()=>{
   const row=queue[queueIdx];if(!row) return;
   const url=waLinkFor(row);if(!url||!canSendWa().allowed) return;
   recordWaLaunch();
-  if(url.startsWith('whatsapp:')) location.href=url; else window.open(url,'_blank','noopener');
+  window.open(url,'_blank','noopener');
   const k=key(row);
   dates[k]=today();
   if(state(row)==='New') saved[k]='Contacted';
@@ -901,7 +893,7 @@ function render(forceMapFit=false){
 
     row.forEach((cell,i)=>{
       const td=tr.insertCell();
-      if(i===9){if(parseCoords(cell)?.[0]){link(td,cell,'Map');td.append(' · ');}link(td,googleURL(row),'Google');return;}
+      if(i===9) return parseCoords(cell)?link(td,cell,'Map'):undefined;
       if(i<1||i>5){td.textContent=cell;return;}
       for(const part of (i===1?splitPhones(cell):cell.split(';').map(x=>x.trim()).filter(Boolean))){
         const line=td.appendChild(document.createElement('div'));
@@ -961,6 +953,8 @@ function render(forceMapFit=false){
   $('next-page').disabled=page>=maxPage;
   $('csv').disabled=$('xlsx').disabled=$('vcf').disabled=$('json-exp').disabled=$('save-camp').disabled=!rows.length;
   $('start-queue').disabled=!shown.length&&!selected.size;
+  $('json-exp').disabled=!rows.length&&!Object.keys(leadRows).length;
+  renderToday();
   updateStats();
   syncBulk();
   renderMap(forceMapFit);
@@ -972,6 +966,7 @@ function syncBulk(){
   $('apply-bulk').disabled=!n||(!$('bulk-status').value&&!$('bulk-tag').value.trim());
   $('copy-phones').disabled=!n;
   $('copy-emails').disabled=!n;
+  $('plan-route').disabled=!n;
 }
 
 function renderHist(k){
@@ -983,7 +978,8 @@ function renderHist(k){
 
 function openDrawer(row){
   const k=key(row);
-  activeKey=k;
+  activeKey=k;activeRow=row;
+  fillDrawerExtras(row);
   $('d-name').textContent=row[0];
   $('d-meta').textContent=`${(row[8]||'').replace(/_/g,' ')} · Score ${scoreLead(row)} · ${row[7]||'No address'}`;
   $('d-status').value=state(row);
@@ -999,6 +995,7 @@ function openDrawer(row){
 $('d-close').onclick=()=>{$('drawer').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('drawer').classList.contains('open'))$('d-close').click();});
 function saveDrawer(){
+  saveContact();
   const k=activeKey,prev=saved[k]||'New',was=followups[k]||'';
   saved[k]=$('d-status').value;
   if($('d-followup').value) followups[k]=$('d-followup').value; else delete followups[k];
@@ -1094,8 +1091,8 @@ $('copy-emails').onclick=()=>{
   toast(`Copied ${list.length} emails`);
 };
 $('clear-data').onclick=()=>{
-  if(!confirm('Clear all saved lead statuses, follow-ups, tags, notes, and history?')) return;
-  saved={};notes={};dates={};followups={};tagsMap={};historyMap={};leadRows={};if(beforeCRM){rows=beforeCRM;beforeCRM=null;fillCategories();}selected.clear();queue=[];syncQueueBar();keep();render();toast('CRM data cleared');
+  if(!confirm('Clear all saved lead statuses, follow-ups, tags, notes, history and contact edits?')) return;
+  edits={};saved={};notes={};dates={};followups={};tagsMap={};historyMap={};leadRows={};if(beforeCRM){rows=beforeCRM;beforeCRM=null;fillCategories();}selected.clear();queue=[];syncQueueBar();keep();render();toast('CRM data cleared');
 };
 
 function setView(mode){
@@ -1105,7 +1102,7 @@ function setView(mode){
   $('table-wrap').style.display=mode==='map'?'none':'';
   $('map').style.display=mode==='table'?'none':'block';
   $('map').style.height=mode==='split'?'300px':'450px';
-  $('map-note').style.display=mode!=='table'&&location.protocol==='file:'&&!window.L?.maplibreGL?'block':'none';
+  $('map-note').style.display=mode!=='table'&&location.protocol==='file:'?'block':'none';
   if(mode!=='table'&&!window.L) toast('Map library could not load. Check your connection.');
   renderMap(true);
 }
@@ -1156,55 +1153,6 @@ function overtureRows(geo){
   return out;
 }
 
-function addExtra(extra,from){
-  if(beforeCRM) rows=beforeCRM;
-  beforeCRM=null;
-  const {added,filled}=mergeInto(rows,extra);
-  resetView();render(true);keep();saveResults();
-  $('status').textContent=`${from}: added ${added} businesses and enriched ${filled}.`;
-}
-$('wd-add').onclick=async()=>{
-  if(!lastPlace?.box){toast('Run a search first to set the area.');return;}
-  const [s,w,n,e]=lastPlace.box.split(',');
-  const query=`SELECT ?i ?iLabel ?c ?tel ?web ?mail ?kLabel WHERE{SERVICE wikibase:box{?i wdt:P625 ?c. bd:serviceParam wikibase:cornerWest "Point(${w} ${s})"^^geo:wktLiteral; wikibase:cornerEast "Point(${e} ${n})"^^geo:wktLiteral.} OPTIONAL{?i wdt:P1329 ?tel} OPTIONAL{?i wdt:P856 ?web} OPTIONAL{?i wdt:P968 ?mail} FILTER(BOUND(?tel)||BOUND(?web)||BOUND(?mail)) OPTIONAL{?i wdt:P31 ?k} SERVICE wikibase:label{bd:serviceParam wikibase:language "en,ar"}} LIMIT 1000`;
-  $('status').textContent='Asking Wikidata…';
-  try{
-    const data=await getJSON('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(query),{},60000);
-    const found=new Map();
-    for(const b of data.results.bindings){
-      const v=k=>b[k]?.value||'';
-      const at=v('c').match(/Point\(([-\d.]+) ([-\d.]+)\)/);
-      if(!at||found.has(v('i'))||/^Q\d+$/.test(v('iLabel'))) continue;
-      found.set(v('i'),[v('iLabel'),v('tel'),v('mail').replace('mailto:',''),v('web'),'','','','',v('kLabel'),mapURL(+at[2],+at[1])]);
-    }
-    addExtra([...found.values()],'Wikidata');
-  }catch(err){$('status').textContent='Wikidata failed: '+err.message;}
-};
-$('list-imp').onchange=async e=>{
-  const file=e.target.files[0];if(!file) return;
-  try{
-    if(!window.XLSX) throw new Error('the spreadsheet library did not load. Check your connection.');
-    const book=/\.csv$/i.test(file.name)?XLSX.read(await file.text(),{type:'string',raw:true}):XLSX.read(await file.arrayBuffer(),{type:'array'});
-    const extra=[];
-    for(const o of XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{defval:''})){
-      const get=re=>{const k=Object.keys(o).find(k=>re.test(k.trim()));return k?String(o[k]).replace(/^['\t]+/,'').trim():'';};
-      const name=get(/^name$|business name|company name|^(business|company)$|^الاسم|^اسم|الشركة/i);
-      if(!name) continue;
-      const phone=get(/phone|mobile|^tel|whatsapp|هاتف|موبايل|تليفون|محمول/i),address=get(/address|street|عنوان/i);
-      let lat=parseFloat(get(/^lat/i)),lon=parseFloat(get(/^(lon|lng)/i));
-      const at=parseCoords(get(/^map$/i));
-      if(at&&at[0]) [lat,lon]=at;
-      if(!isFinite(lat)||!isFinite(lon)){
-        let h=0;for(const ch of name+'|'+phone+'|'+address) h=(h*31+ch.codePointAt(0))>>>0;
-        lat=0;lon=(h%100000)/1000;
-      }
-      extra.push([name,phone,get(/mail|بريد|ايميل/i),get(/web|^site|url/i),get(/facebook/i),get(/instagram/i),get(/hours|مواعيد/i),address,get(/categor|^type$|industry|النشاط|الفئة/i),mapURL(lat,lon)]);
-    }
-    if(!extra.length) throw new Error('no rows with a Name column were found.');
-    addExtra(extra,file.name);
-  }catch(err){$('status').textContent='Import failed: '+err.message;}
-  e.target.value='';
-};
 $('file').onchange=async e=>{
   const file=e.target.files[0];if(!file) return;
   try{
@@ -1212,7 +1160,8 @@ $('file').onchange=async e=>{
     if(!extra.length) throw new Error('no places were found in that file.');
     if(beforeCRM) rows=beforeCRM;
     beforeCRM=null;
-    const {added,filled}=mergeInto(rows,extra);
+    const {added,filled}=mergeInto(rows,applyEdits(extra));
+    applyEdits(rows);
     resetView();render(true);keep();saveResults();
     $('status').textContent=`Added ${added} businesses and enriched ${filled}.`;
   }catch(err){$('status').textContent='Import failed: '+err.message;}
@@ -1231,7 +1180,7 @@ function toRows(elements){
     const row=[name,phone,first('email','contact:email'),first('website','contact:website','url'),
       first('contact:facebook','facebook'),first('contact:instagram','instagram'),first('opening_hours'),
       ['addr:housenumber','addr:street','addr:place','addr:suburb','addr:district','addr:city','addr:postcode'].map(n=>t[n]).filter(Boolean).join(' '),
-      ['shop','amenity','office','craft','tourism','healthcare','leisure','industrial','man_made','building','landuse'].filter(n=>t[n]).map(n=>t[n]==='yes'?n:t[n])[0]||'',mapURL(c.lat,c.lon)];
+      ['shop','amenity','office','craft','tourism','healthcare','leisure'].filter(n=>t[n]).map(n=>t[n]==='yes'?n:t[n])[0]||'',mapURL(c.lat,c.lon)];
     const id=name.toLowerCase()+'|'+c.lat.toFixed(3)+'|'+c.lon.toFixed(3);
     const old=found.get(id);
     if(old) old.forEach((v,i)=>{if(!v)old[i]=row[i];});
@@ -1283,6 +1232,14 @@ function fromBbox(name,text,countrycode){
 }
 async function resolveArea(signal){
   const area=$('area').value;
+  if(area==='me'){
+    const [lat,lon]=await getPosition();
+    const half=Number($('km').value)?0:1.5,dy=half/111,dx=dy/Math.max(.2,Math.cos(lat*Math.PI/180));
+    let countrycode='';
+    try{const g=await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`,{signal},8000);countrycode=g.features?.[0]?.properties?.countrycode||'';}
+    catch(err){if(signal.aborted) throw err;}
+    return {name:'your location',country:'',countrycode,lat,lon,bbox:[lon-dx,lat+dy,lon+dx,lat-dy]};
+  }
   if(area==='map'){
     if(!map||getComputedStyle($('map')).display==='none') throw new Error('open the Map view first and move it over the area you want.');
     return fromBbox('the map view',getViewportBbox(map),'');
@@ -1312,45 +1269,6 @@ async function queryOverpass(query,signal){
   throw new Error('all Overpass servers failed ('+(lastErr?.message||'timeout')+')');
 }
 
-function googleURL(r){
-  const c=parseCoords(r[9]);
-  if(!c[0]) return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r[0]+' '+r[7]);
-  return r[0]==='(unnamed)'
-    ?'https://www.google.com/maps/search/?api=1&query='+c
-    :`https://www.google.com/maps/search/${encodeURIComponent(r[0])}/@${c[0]},${c[1]},17z`;
-}
-$('brand').value=load('lbf_brand');
-$('brand').oninput=()=>store('lbf_brand',$('brand').value);
-$('report').onclick=()=>{
-  if(!shown.length){toast('Search first, then create the report.');return;}
-  const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const n=f=>shown.filter(f).length;
-  const cards=[['Businesses',shown.length],['With phone',n(r=>r[1])],['With email',n(r=>r[2])],['With website',n(r=>r[3])],['Contacted',n(r=>state(r)==='Contacted')],['Interested',n(r=>state(r)==='Interested')]];
-  const counts=new Map();
-  for(const r of shown) counts.set(r[8]||'other',(counts.get(r[8]||'other')||0)+1);
-  const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8);
-  const title=($('brand').value.trim()||'Business leads')+' — lead report';
-  const win=window.open('','_blank');
-  if(!win){toast('Allow pop-ups for this page, then try again.');return;}
-  win.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title>
-<style>body{font:12px/1.4 system-ui,sans-serif;color:#17332d;background:#fff;margin:24px}h1{margin:0;color:#0b6b57}.cards{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.cards div{border:1px solid #bfd0ca;border-radius:8px;padding:8px 14px}.cards b{display:block;font-size:20px}.bar{display:flex;gap:8px;align-items:center;margin:3px 0}.bar span{width:130px}.bar i{height:10px;background:#0b6b57}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border-bottom:1px solid #bfd0ca;padding:5px;text-align:start;vertical-align:top;overflow-wrap:anywhere}tr{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style>
-<h1 dir="auto">${esc(title)}</h1><p>${new Date().toLocaleDateString('en-GB',{dateStyle:'long'})}</p>
-<div class="cards">${cards.map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join('')}</div>
-<h3>Top categories</h3>${top.map(([k,v])=>`<div class="bar"><span>${esc(k.replace(/_/g,' '))}</span><i style="width:${Math.round(v/top[0][1]*300)}px"></i>${v}</div>`).join('')}
-<table><thead><tr><th>Name<th>Phone<th>Email<th>Address<th>Status<th>Notes</tr></thead><tbody>${shown.map(r=>`<tr>${[r[0],r[1],r[2],r[7],state(r),notes[key(r)]||''].map(c=>`<td dir="auto">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-<p>Data © OpenStreetMap contributors (ODbL); imported places © Overture Maps Foundation and its sources.</p>`);
-  win.document.close();
-  setTimeout(()=>{win.focus();win.print();},300);
-};
-$('gmaps').onclick=()=>{
-  const area=$('area').value;
-  const where=area&&area!=='map'?$('area').selectedOptions[0].textContent:$('city').value.trim();
-  if(!where){toast('Type a city first.');return;}
-  const what=$('type').value==='__CUSTOM__'
-    ?$('custom-tag').value.replace(/[\w:]+=/g,'').replace(/[|_]/g,' ')
-    :$('type').selectedOptions[0].textContent.replace('All businesses','businesses');
-  window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(what+' in '+where),'_blank','noopener');
-};
 $('cancel').onclick=()=>abortCtrl?.abort();
 $('copy-cmd').onclick=()=>{navigator.clipboard?.writeText($('cmd').textContent);toast('Copied CLI command');};
 
@@ -1372,15 +1290,15 @@ $('f').onsubmit=async e=>{
     const box=[south-dy,west-dx,north+dy,east+dx].join(',');
     $('cmd').textContent=buildOvertureCli([west-dx,south-dy,east+dx,north+dy].map(v=>v.toFixed(4)).join(','));
     const parts=filters.map(f=>{
-      if(f==='__FACTORY_NAMES__') return `nwr["name"~"factory|مصنع|مصانع|صناعات",i][!"highway"][!"public_transport"][!"railway"][!"place"](${box});`;
       const [k,v]=f.split('=');
       return `nwr["${k}"${v?`~"^(${v})$"`:''}](${box});`;
     });
     const data=await queryOverpass(`[out:json][timeout:60];(${parts.join('')});out center ${LIMIT};`,ctrl.signal);
     const found=[];
     mergeInto(found,toRows(data.elements||[]));
+    applyEdits(found);
     // only now replace what is on screen, so a failed search loses nothing
-    rows=found;lastPlace={lat:place.lat,lon:place.lon,box};resetView();
+    rows=found;lastPlace={lat:place.lat,lon:place.lon};resetView();
     const dial=DIAL[String(place.countrycode||'').toUpperCase()];
     if(dial&&dial!==ccCode()){$('cc').value=dial;store('wa_cc',dial);toast('Country code set to '+dial);}
     const now={city:$('area').value?'':$('city').value.trim(),area:$('area').value==='map'?'':$('area').value,type:$('type').value,custom:$('custom-tag').value.trim(),km:$('km').value,label:$('type').selectedOptions[0]?.textContent||'Type'};
@@ -1406,7 +1324,7 @@ async function lookupPlaceByName(name,city,near){
   let url='https://photon.komoot.io/api/?limit=8&q='+encodeURIComponent(near?name:`${name}, ${city}`);
   if(near) url+=`&lat=${near.lat}&lon=${near.lon}`;
   const data=await getJSON(url,{},12000);
-  return (data.features||[]).filter(f=>['shop','amenity','office','craft','tourism','healthcare','leisure','industrial','man_made','building','landuse'].includes(f.properties?.osm_key));
+  return (data.features||[]).filter(f=>['shop','amenity','office','craft','tourism','healthcare','leisure'].includes(f.properties?.osm_key));
 }
 $('one-go').onclick=async()=>{
   const name=$('one-name').value.trim(),city=$('city').value.trim();
@@ -1430,7 +1348,8 @@ $('one-go').onclick=async()=>{
     });
     if(beforeCRM) rows=beforeCRM;
     beforeCRM=null;
-    const {added,filled}=mergeInto(rows,found);
+    const {added,filled}=mergeInto(rows,applyEdits(found));
+    applyEdits(rows);
     resetView();render(true);keep();saveResults();
     $('one-name').value='';
     $('status').textContent=`Found ${found.length}: added ${added}, updated ${filled}.`;
@@ -1465,17 +1384,17 @@ $('xlsx').onclick=()=>{
   ws['!cols']=[28,20,24,28,24,24,20,32,16,30,7,14,13,12,18,40].map(wch=>({wch}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Businesses');
-  XLSX.writeFile(wb,'businesses-v19.xlsx');
+  XLSX.writeFile(wb,'businesses-v13.xlsx');
 };
 $('csv').onclick=()=>{
   if(nothing()) return;
   const clean=c=>{
     let v=String(c);
-    if(/^\+[\d\s().;+\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v; // keep phones as text in Excel
+    if(/^\+[\d\s().;\-]+$/.test(v)||/^0\d+$/.test(v)) v='\t'+v; // keep phones as text in Excel
     else if(/^[=+\-@\t\r]/.test(v)) v="'"+v; // block formula injection
     return '"'+v.replace(/"/g,'""')+'"';
   };
-  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v19.csv');
+  download('\ufeff'+tableData().map(r=>r.map(clean).join(',')).join('\r\n'),'text/csv','businesses-v13.csv');
 };
 $('vcf').onclick=()=>{
   const escV=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
@@ -1492,13 +1411,14 @@ $('vcf').onclick=()=>{
     lines.push('END:VCARD');
     return lines.join('\r\n');
   });
-  download(cards.join('\r\n'),'text/vcard','leads-v19.vcf');
+  download(cards.join('\r\n'),'text/vcard','leads-v13.vcf');
   toast(`Exported ${cards.length} contacts`);
 };
 $('json-exp').onclick=()=>{
   snapshotLeads();
+  store('lastBackup',today());
   const templates={msg:load('wa_msg'),msg2:load('wa_msg2'),msg3:load('wa_msg3')};
-  download(JSON.stringify({rows:beforeCRM||rows,leadRows,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v19.json');
+  download(JSON.stringify({rows:beforeCRM||rows,leadRows,edits,saved,notes,dates,followups,tagsMap,historyMap,recentSearches,campaigns,templates,cc:$('cc').value},null,2),'application/json','leads-backup-v13.json');
 };
 const cleanRows=list=>(Array.isArray(list)?list:[])
   .filter(r=>Array.isArray(r)&&r.length===10&&String(r[9]).startsWith('https://www.openstreetmap.org/?mlat='))
@@ -1511,6 +1431,7 @@ $('json-imp').onchange=async e=>{
     if(beforeCRM) rows=beforeCRM;
     if(Array.isArray(d.rows)) rows=cleanRows(d.rows);
     for(const r of cleanRows(Object.values(d.leadRows||{}))) leadRows[key(r)]=r;
+    edits={...edits,...(d.edits||{})};
     saved={...saved,...(d.saved||{})};
     notes={...notes,...(d.notes||{})};
     dates={...dates,...(d.dates||{})};
@@ -1522,11 +1443,241 @@ $('json-imp').onchange=async e=>{
     for(const [slot,text] of Object.entries(d.templates||{})) if(/^msg[23]?$/.test(slot)&&text) store('wa_'+slot,String(text));
     $('msg').value=load('wa_'+$('slot').value);
     if(d.cc){$('cc').value=String(d.cc);store('wa_cc',$('cc').value);}
+    applyEdits(rows);
     resetView();keep();saveCampaigns();saveResults();renderRecent();renderCampaigns();render(true);
     $('status').textContent='Backup restored.';
   }catch{ $('status').textContent='Invalid backup JSON.'; }
   e.target.value='';
 };
+
+/* ---------- manual edits (survive new searches) ---------- */
+const EDIT_COLS=[0,1,2,3,7];
+const renamedKey=(orig,e)=>e[0]!=null?e[0]+orig.slice(orig.lastIndexOf('|')):orig;
+const originalKey=row=>Object.keys(edits).find(o=>o===key(row)||renamedKey(o,edits[o])===key(row))||key(row);
+function applyEdits(list){
+  const index=new Map();
+  for(const [o,e] of Object.entries(edits)){index.set(o,e);index.set(renamedKey(o,e),e);}
+  for(const r of list){const e=index.get(key(r));if(e) for(const i of EDIT_COLS) if(e[i]!=null) r[i]=String(e[i]);}
+  return list;
+}
+function saveContact(){
+  const row=activeRow;
+  const next={0:$('e-name').value.trim()||row[0],1:$('e-phone').value.trim(),2:$('e-email').value.trim(),3:$('e-web').value.trim(),7:$('e-address').value.trim()};
+  const changed=EDIT_COLS.filter(i=>next[i]!==String(row[i]).replace(/[\r\n]/g,'').trim());
+  if(!changed.length) return;
+  const orig=originalKey(row),from=key(row);
+  edits[orig]=edits[orig]||{};
+  for(const i of changed){edits[orig][i]=next[i];row[i]=next[i];}
+  for(const r of [...rows,...(beforeCRM||[])]) if(key(r)===from) for(const i of changed) r[i]=next[i];
+  const to=key(row);
+  if(to!==from){
+    for(const m of [saved,notes,dates,followups,tagsMap,historyMap]) if(m[from]!=null){m[to]=m[from];delete m[from];}
+    delete leadRows[from];
+    if(selected.delete(from)) selected.add(to);
+  }
+  leadRows[to]=row;activeKey=to;
+  addHist(to,'Edited contact details');
+  saveResults();
+}
+
+/* ---------- shared actions ---------- */
+const daysFromNow=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA');};
+function logTouch(row,text){
+  const k=key(row);
+  dates[k]=today();
+  if(state(row)==='New') saved[k]='Contacted';
+  addHist(k,text);leadRows[k]=row;keep();
+}
+function openWa(row,how){
+  const url=waLinkFor(row);
+  if(!url||state(row)==='Do not contact') return false;
+  const g=canSendWa();
+  if(!g.allowed){toast(waBlocked(g));return false;}
+  recordWaLaunch();
+  window.open(url,'_blank','noopener');
+  logTouch(row,'Opened WhatsApp'+how);
+  return true;
+}
+function button(parent,text,fn){
+  const b=parent.appendChild(document.createElement('button'));
+  b.type='button';b.className='ghost';b.textContent=text;b.onclick=fn;
+  return b;
+}
+const telHref=row=>{const p=splitPhones(row[1])[0];return p?'tel:'+latin(p).replace(/[^\d+]/g,''):'';};
+
+/* ---------- drawer extras ---------- */
+function fillDrawerExtras(row){
+  const at=parseCoords(row[9]),dnc=state(row)==='Do not contact',q=encodeURIComponent;
+  $('e-name').value=row[0];$('e-phone').value=row[1];$('e-email').value=row[2];$('e-web').value=row[3];$('e-address').value=row[7];
+  $('d-contact').open=false;
+  $('d-wa-open').style.display=!dnc&&waLinkFor(row)?'':'none';
+  const tel=telHref(row);
+  $('d-call').style.display=!dnc&&tel?'':'none';
+  $('d-call').href=tel||'#';
+  $('d-gmaps').href='https://www.google.com/maps/search/?api=1&query='+q(`${row[0]} ${row[7]||(at?at.join(','):'')}`);
+  $('d-google').href='https://www.google.com/search?q='+q(`${row[0]} ${row[7]||''}`);
+  $('d-dir').style.display=at?'':'none';
+  $('d-dir').href=at?'https://www.google.com/maps/dir/?api=1&destination='+q(at.join(',')):'#';
+  $('d-map').style.display=at?'':'none';
+}
+$('d-wa-open').onclick=()=>{
+  if(!activeRow) return;
+  saveDrawer();keep();
+  if(openWa(activeRow,'')){$('d-status').value=state(activeRow);renderHist(activeKey);}
+  render();
+};
+
+/* ---------- Today ---------- */
+const rowFor=k=>rows.find(r=>key(r)===k)||leadRows[k];
+const dueKeys=()=>Object.keys(followups).filter(k=>followups[k]<=today()&&saved[k]!=='Do not contact').sort((a,b)=>followups[a].localeCompare(followups[b]));
+function activity(since){
+  const c={wa:0,call:0,visit:0,won:0};
+  for(const list of Object.values(historyMap)) for(const e of list){
+    if(e.slice(0,10)<since) continue;
+    if(e.includes('Opened WhatsApp')) c.wa++;
+    else if(e.includes('Logged phone call')) c.call++;
+    else if(e.includes('— Visited')) c.visit++;
+    else if(/status -> Interested/i.test(e)) c.won++;
+  }
+  return `WhatsApp ${c.wa} · Calls ${c.call} · Visits ${c.visit} · Interested ${c.won}`;
+}
+function renderToday(){
+  const keys=dueKeys();
+  $('toggle-today').textContent=keys.length?`Today (${keys.length})`:'Today';
+  if($('today-panel').style.display==='none') return;
+  $('activity').textContent=`Today: ${activity(today())}\nLast 7 days: ${activity(daysFromNow(-6))}`;
+  const box=$('due-list');box.textContent='';
+  let missing=0;
+  for(const k of keys){
+    const row=rowFor(k);
+    if(!row){missing++;continue;}
+    const item=box.appendChild(document.createElement('div'));item.className='due';
+    const info=item.appendChild(document.createElement('div'));
+    info.appendChild(document.createElement('strong')).textContent=row[0];
+    const late=Math.round((Date.parse(today())-Date.parse(followups[k]))/864e5);
+    const line=info.appendChild(document.createElement('div'));line.className='mini';
+    line.textContent=[late?`${late} day(s) overdue`:'Due today',state(row),notes[k]].filter(Boolean).join(' · ');
+    const acts=item.appendChild(document.createElement('div'));acts.className='bar';
+    if(waLinkFor(row)) button(acts,'WhatsApp',()=>{if(openWa(row,' (follow-up)')) render();});
+    if(telHref(row)) link(acts,telHref(row),'Call');
+    button(acts,'Done',()=>{delete followups[k];addHist(k,'Follow-up done');keep();render();});
+    button(acts,'+3 days',()=>{followups[k]=daysFromNow(3);addHist(k,'Follow-up moved to '+followups[k]);keep();render();});
+    button(acts,'Open',()=>openDrawer(row));
+  }
+  if(!keys.length) box.textContent='No follow-ups due. Set one from any lead with "Open".';
+  if(missing){const m=box.appendChild(document.createElement('div'));m.className='mini';m.textContent=`${missing} more due on leads that are not loaded. Search their area again to see them.`;}
+}
+function togglePanel(panel,btn){
+  const open=$(panel).style.display==='none';
+  $(panel).style.display=open?'block':'none';
+  $(btn).classList.toggle('active',open);
+}
+$('toggle-today').onclick=()=>{togglePanel('today-panel','toggle-today');renderToday();};
+$('toggle-add').onclick=()=>togglePanel('add-panel','toggle-add');
+
+/* ---------- calendar export ---------- */
+const icsText=v=>String(v).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+function icsFold(line){
+  const enc=new TextEncoder();let out='',part='',size=0;
+  for(const ch of line){const n=enc.encode(ch).length;if(size+n>73){out+=part+'\r\n ';part='';size=0;}part+=ch;size+=n;}
+  return out+part;
+}
+$('ics-btn').onclick=()=>{
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const events=[];let count=0;
+  for(const [k,date] of Object.entries(followups)){
+    const row=rowFor(k);
+    if(!row||saved[k]==='Do not contact') continue;
+    const day=date<today()?today():date;
+    const end=new Date(day+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+1);
+    count++;
+    events.push('BEGIN:VEVENT','UID:'+encodeURIComponent(k)+'@lbf','DTSTAMP:'+stamp,
+      'DTSTART;VALUE=DATE:'+day.replace(/-/g,''),'DTEND;VALUE=DATE:'+end.toISOString().slice(0,10).replace(/-/g,''),
+      'SUMMARY:'+icsText('Follow up: '+row[0]),'DESCRIPTION:'+icsText([row[1],notes[k]].filter(Boolean).join('\n')),
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Follow up','TRIGGER:PT9H','END:VALARM','END:VEVENT');
+  }
+  if(!count){toast('No follow-ups to add yet.');return;}
+  download(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Local business finder//EN',...events,'END:VCALENDAR'].map(icsFold).join('\r\n')+'\r\n','text/calendar','follow-ups.ics');
+  toast(`${count} follow-up(s) saved. Open the file to add them.`);
+};
+
+/* ---------- add a lead by hand ---------- */
+$('add-form').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.target,name=$('a-name').value.trim();
+  if(!name) return;
+  let url='https://www.openstreetmap.org/?mlat=&mlon=&id='+Date.now(); // no map pin
+  let warning='';
+  if($('a-here').checked){
+    try{const [lat,lon]=await getPosition();url=mapURL(lat.toFixed(6),lon.toFixed(6));}
+    catch(err){warning=' (no pin: '+err.message+')';}
+  }
+  const v=id=>$(id).value.trim();
+  const row=[name,v('a-phone'),v('a-email'),v('a-web'),'','','',v('a-address'),v('a-cat'),url];
+  if(beforeCRM) rows=beforeCRM;
+  beforeCRM=null;
+  rows.unshift(row);
+  const k=key(row);
+  saved[k]='New';leadRows[k]=row;addHist(k,'Added by hand');
+  form.reset();sortCol=-1;
+  resetView();keep();saveResults();render();toast('Lead added: '+name+warning);
+};
+
+/* ---------- visit route ---------- */
+const getPosition=()=>new Promise((ok,no)=>{
+  if(!navigator.geolocation) return no(new Error('this browser has no location support.'));
+  navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),
+    ()=>no(new Error('location not available. Allow location access and try again.')),{timeout:10000,maximumAge:60000});
+});
+function orderStops(stops,start){
+  const left=[...stops],out=[];
+  let at=start||parseCoords(left[0][9]);
+  while(left.length){
+    let best=0;
+    left.forEach((r,i)=>{if(distanceMeters(at,parseCoords(r[9]))<distanceMeters(at,parseCoords(left[best][9]))) best=i;});
+    const [next]=left.splice(best,1);
+    out.push(next);at=parseCoords(next[9]);
+  }
+  return out;
+}
+function renderRoute(start,skipped){
+  $('route-panel').style.display='block';
+  $('route-title').textContent=`Visit route: ${routeStops.length} stops`+(skipped?` (${skipped} skipped: no location, do not contact, or over 40)`:'');
+  const ll=r=>parseCoords(r[9]).join(',');
+  const links=$('route-links');links.textContent='';
+  for(let i=0;i<routeStops.length;i+=4){ // mobile browsers allow 3 waypoints + destination
+    const leg=routeStops.slice(i,i+4),q=new URLSearchParams({api:'1',destination:ll(leg[leg.length-1])});
+    if(i) q.set('origin',ll(routeStops[i-1])); // first leg starts from the phone's location
+    if(leg.length>1) q.set('waypoints',leg.slice(0,-1).map(ll).join('|'));
+    link(links,'https://www.google.com/maps/dir/?'+q,`Google Maps: ${leg.length>1?`stops ${i+1}–${i+leg.length}`:`stop ${i+1}`}`);
+  }
+  const list=$('route-list');list.textContent='';
+  let prev=start;
+  for(const row of routeStops){
+    const li=list.appendChild(document.createElement('li'));
+    li.appendChild(document.createElement('strong')).textContent=row[0];
+    const info=li.appendChild(document.createElement('div'));info.className='mini';
+    const at=parseCoords(row[9]);
+    info.textContent=[prev?`${(distanceMeters(prev,at)/1000).toFixed(1)} km from ${prev===start?'you':'previous stop'}`:'Start',row[7]].filter(Boolean).join(' · ');
+    prev=at;
+    const acts=li.appendChild(document.createElement('div'));acts.className='bar';
+    const seen=button(acts,'Mark visited',()=>{logTouch(row,'Visited');seen.textContent='Visited ✓';seen.disabled=true;render();});
+    button(acts,'Open',()=>openDrawer(row));
+  }
+  $('route-panel').scrollIntoView({block:'nearest'});
+}
+$('plan-route').onclick=async()=>{
+  const picked=rows.filter(r=>selected.has(key(r)));
+  const usable=picked.filter(r=>parseCoords(r[9])&&state(r)!=='Do not contact');
+  if(!usable.length){toast('Tick leads that have a map location.');return;}
+  $('plan-route').disabled=true;
+  let start=null;
+  try{start=await getPosition();}catch{}
+  routeStops=orderStops(usable.slice(0,40),start);
+  renderRoute(start,picked.length-routeStops.length);
+  $('plan-route').disabled=false;
+};
+$('route-close').onclick=()=>{$('route-panel').style.display='none';};
 
 /* ---------- startup: restore the last session ---------- */
 (async()=>{
@@ -1545,7 +1696,10 @@ $('json-imp').onchange=async e=>{
   for(const c of campaigns) for(const r of c.rows) if(hasCRM(key(r))) leadRows[key(r)]=r;
   snapshotLeads();renderCampaigns();render(true);
   const due=Object.keys(leadRows).filter(k=>followups[k]&&followups[k]<=today()&&saved[k]!=='Do not contact').length;
-  if(due) toast(`${due} follow-up(s) due. See "My saved leads".`);
+  if(due) toast(`${due} follow-up(s) due. Open "Today".`);
+  const last=load('lastBackup');
+  if(Object.keys(leadRows).length&&(!last||Date.parse(today())-Date.parse(last)>=7*864e5))
+    $('status').textContent+=' Tip: save a copy of your leads with "Backup JSON".';
 })();
 </script>
 </body>
