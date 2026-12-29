@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#0b6b57">
-<title>Local business finder v24</title>
+<title>Local business finder v25</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#17332d;--muted:#526c65;--line:#bfd0ca;--go:#0b6b57;--soft:#e3efeb;--warn:#9a5b13;--bad:#a1352b}
@@ -71,13 +71,10 @@ td a{color:var(--go)}
 .toast.show{opacity:1}
 .gate{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px;z-index:4000}
 .gate.hidden{display:none}
-.gate-card{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px}
+.gate-card{width:min(390px,100%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px}
 .gate-card h2{margin:0 0 6px;font-size:20px}
 .gate-card input{width:100%}
-.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
-.auth-tabs button{padding:7px 10px;font-size:13px}
 .gate-err{color:var(--bad);font-size:13px;min-height:18px;margin-bottom:8px}
-.gate-ok{color:var(--go);font-size:13px;min-height:18px;margin-bottom:8px}
 th[data-dir]:not([data-dir=""])::after{content:attr(data-dir);margin-inline-start:4px;font-size:10px}
 th{white-space:nowrap}
 #city{flex:1 1 240px}
@@ -100,61 +97,28 @@ th{white-space:nowrap}
 </head>
 <body>
 <div class="gate" id="auth-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
-  <div class="gate-card">
-    <h2 id="gate-title">Local business finder</h2>
-    <div class="mini" style="margin-bottom:12px">Sign in or create a Supabase account to sync your leads and campaigns.</div>
-    <div class="auth-tabs" role="tablist">
-      <button type="button" id="tab-login" class="active">Sign in</button>
-      <button type="button" id="tab-signup" class="ghost">Create account</button>
+  <form class="gate-card" id="auth-form">
+    <h2 id="gate-title">Sign in</h2>
+    <div class="mini" style="margin-bottom:14px">Enter your username and password to unlock Local business finder.</div>
+    <div class="field">
+      <label for="auth-user">Username</label>
+      <input id="auth-user" type="text" autocomplete="username" required>
     </div>
-
-    <form id="auth-form">
-      <div class="field">
-        <label for="auth-email">Email</label>
-        <input id="auth-email" type="email" autocomplete="username" required>
-      </div>
-      <div class="field">
-        <label for="auth-pass">Password</label>
-        <input id="auth-pass" type="password" autocomplete="current-password" required>
-      </div>
-      <div class="gate-err" id="auth-err"></div>
-      <div class="gate-ok" id="auth-ok"></div>
-      <button id="auth-submit" type="submit" style="width:100%">Sign in &amp; unlock</button>
-      <div style="margin-top:8px;text-align:center">
-        <button id="reset-pass" type="button" class="ghost" style="width:100%">Send password reset email</button>
-      </div>
-    </form>
-
-    <form id="signup-form" style="display:none">
-      <div class="field">
-        <label for="su-name">Full name / workspace (optional)</label>
-        <input id="su-name" type="text" autocomplete="name" placeholder="e.g. Banha Sales Team">
-      </div>
-      <div class="field">
-        <label for="su-email">Email</label>
-        <input id="su-email" type="email" autocomplete="email" required>
-      </div>
-      <div class="field">
-        <label for="su-pass">Password (min 6 chars)</label>
-        <input id="su-pass" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
-      <div class="field">
-        <label for="su-confirm">Confirm password</label>
-        <input id="su-confirm" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
-      <div class="gate-err" id="su-err"></div>
-      <div class="gate-ok" id="su-ok"></div>
-      <button id="su-submit" type="submit" style="width:100%">Create account</button>
-    </form>
+    <div class="field">
+      <label for="auth-pass">Password</label>
+      <input id="auth-pass" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="gate-err" id="auth-err"></div>
+    <button id="auth-submit" type="submit" style="width:100%">Sign in</button>
     <div class="mini" style="margin-top:10px" id="auth-hint"></div>
-  </div>
+  </form>
 </div>
 
 <main>
   <header>
     <div>
-      <h1>Local business finder <span class="pill ok">v24</span> <span class="pill" id="sync-pill">Offline</span></h1>
-      <div class="sub" id="user-sub">Supabase Auth &amp; cloud sync, user creation, clear-all search reset, WA queue &amp; CRM.</div>
+      <h1>Local business finder <span class="pill ok">v25</span> <span class="pill" id="sync-pill">Offline</span></h1>
+      <div class="sub" id="user-sub">Username/password Supabase sync, clear-all search reset, campaigns, WA queue &amp; CRM.</div>
     </div>
     <div class="bar">
       <button id="install" type="button" style="display:none">Install app</button>
@@ -212,7 +176,7 @@ th{white-space:nowrap}
     <button id="one-go" type="button" class="ghost">Find &amp; add</button>
   </div>
 
-  <p id="status" role="status">Sign in or create an account to sync with Supabase, or search a city / drop a phone-only Excel/CSV sheet.</p>
+  <p id="status" role="status">Sign in to sync with Supabase, or search a city / drop a phone-only Excel/CSV sheet.</p>
 
   <div class="panel" id="camp-panel" style="display:none">
     <div class="row" style="margin-bottom:8px;align-items:center">
@@ -436,10 +400,13 @@ const LIMIT=5000;
 /* ---------- Supabase config ---------- */
 const SUPABASE_URL='https://izdsumepggndvpvmdfow.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_R7ooI6aC7INRAEKs9-mJWg_Ef0ekDsc';
+const USERNAME_DOMAIN='users.local';
+const LOCK_STATE_KEY='lbf_v25_auth_lock';
+const MAX_ATTEMPTS=5,COOLDOWN_MS=60000;
 const sb=(window.supabase&&!SUPABASE_ANON_KEY.startsWith('YOUR_'))
   ?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY)
   :null;
-let currentUser=null,prefsTimer=null;
+let currentUser=null,prefsTimer=null,cooldownTimer=null;
 
 const EG={
 'Cairo':'Downtown Cairo|وسط البلد|30.048|31.240|3;Nasr City|مدينة نصر|30.056|31.345|6;Heliopolis|مصر الجديدة|30.095|31.330|5;Maadi|المعادي|29.963|31.270|5;New Cairo|القاهرة الجديدة|30.020|31.480|10;Shubra|شبرا|30.090|31.245|3;Mokattam|المقطم|30.015|31.300|4;Helwan|حلوان|29.845|31.310|6;El Shorouk|الشروق|30.130|31.610|6;Badr City|مدينة بدر|30.136|31.715|6;New Administrative Capital|العاصمة الإدارية|30.020|31.740|12',
@@ -449,343 +416,4 @@ const EG={
 'Dakahlia':'Mansoura|المنصورة|31.040|31.380|7;Talkha|طلخا|31.055|31.378|4;Mit Ghamr|ميت غمر|30.719|31.260|5;Sinbellawein|السنبلاوين|30.885|31.461|4;Dikirnis|دكرنس|31.088|31.595|4;Belqas|بلقاس|31.215|31.358|4;Manzala|المنزلة|31.159|31.935|4',
 'Gharbia':'Tanta|طنطا|30.787|31.001|7;El Mahalla El Kubra|المحلة الكبرى|30.971|31.167|7;Kafr El Zayat|كفر الزيات|30.825|30.816|4;Zifta|زفتى|30.714|31.244|4;Samannoud|سمنود|30.962|31.241|4',
 'Sharqia':'Zagazig|الزقازيق|30.588|31.502|7;10th of Ramadan|العاشر من رمضان|30.297|31.745|12;Bilbeis|بلبيس|30.420|31.565|5;Minya El Qamh|منيا القمح|30.515|31.347|4;Abu Kabir|أبو كبير|30.726|31.671|4;Faqous|فاقوس|30.728|31.796|4',
-'Monufia':'Shibin El Kom|شبين الكوم|30.555|31.012|5;Menouf|منوف|30.466|30.934|4;Ashmoun|أشمون|30.297|30.976|4;Quesna|قويسنا|30.567|31.150|5;Sadat City|مدينة السادات|30.370|30.520|10',
-'Beheira':'Damanhour|دمنهور|31.036|30.469|6;Kafr El Dawwar|كفر الدوار|31.134|30.130|5;Rosetta|رشيد|31.404|30.417|4;Edku|إدكو|31.307|30.298|4;Itay El Baroud|إيتاي البارود|30.888|30.664|4',
-'Kafr El Sheikh':'Kafr El Sheikh|كفر الشيخ|31.111|30.939|6;Desouk|دسوق|31.132|30.647|4;Baltim|بلطيم|31.554|31.090|4',
-'Damietta':'Damietta|دمياط|31.418|31.814|5;New Damietta|دمياط الجديدة|31.437|31.670|6;Ras El Bar|رأس البر|31.510|31.828|4',
-'Canal and Suez':'Port Said|بورسعيد|31.260|32.295|8;Ismailia|الإسماعيلية|30.600|32.272|7;Suez|السويس|29.975|32.540|8;Ain Sokhna|العين السخنة|29.600|32.320|15',
-'Upper Egypt':'Fayoum|الفيوم|29.309|30.843|6;Beni Suef|بني سويف|29.070|31.098|6;Minya|المنيا|28.100|30.750|6;Mallawi|ملوي|27.731|30.842|4;Maghagha|مغاغة|28.648|30.842|4;Asyut|أسيوط|27.182|31.186|7;Sohag|سوهاج|26.557|31.695|6;Girga|جرجا|26.338|31.892|4;Akhmim|أخميم|26.562|31.745|4;Qena|قنا|26.160|32.716|6;Nag Hammadi|نجع حمادي|26.050|32.241|4;Luxor|الأقصر|25.696|32.644|7;Aswan|أسوان|24.089|32.900|7;Edfu|إدفو|24.978|32.876|4;Kom Ombo|كوم أمبو|24.476|32.935|4',
-'Red Sea and Sinai':'Hurghada|الغردقة|27.230|33.820|14;El Gouna|الجونة|27.395|33.678|5;Safaga|سفاجا|26.745|33.935|6;Marsa Alam|مرسى علم|25.068|34.890|6;Sharm El Sheikh|شرم الشيخ|27.915|34.330|15;Dahab|دهب|28.500|34.510|6;Nuweiba|نويبع|29.030|34.660|6;El Tor|الطور|28.240|33.620|5;El Arish|العريش|31.130|33.800|7',
-'Matrouh and New Valley':'Marsa Matrouh|مرسى مطروح|31.350|27.240|8;El Alamein|العلمين|30.830|28.955|10;Siwa|سيوة|29.203|25.520|6;Kharga|الخارجة|25.450|30.550|6;Dakhla (Mut)|الداخلة|25.495|28.979|5'
-};
-for(const [region,list] of Object.entries(EG)){
-  const group=$('area').appendChild(document.createElement('optgroup'));
-  group.label=region;
-  for(const item of list.split(';')){
-    const [en,ar,lat,lon,km]=item.split('|');
-    const dy=km/111,dx=dy/Math.cos(lat*Math.PI/180),name=en+' — '+ar;
-    group.appendChild(new Option(name,[+lon-dx,+lat-dy,+lon+dx,+lat+dy].map(v=>v.toFixed(4)).join(',')));
-    $('eg-list').appendChild(new Option(name));
-  }
-}
-$('city').addEventListener('input',()=>{
-  const match=[...$('area').options].find(o=>o.textContent===$('city').value);
-  if(match){$('area').value=match.value;$('city').value='';}
-  else if($('city').value) $('area').value='';
-  $('area').onchange?.();
-});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.addEventListener('beforeinstallprompt',e=>{
-  e.preventDefault();
-  const b=$('install');b.style.display='';
-  b.onclick=()=>{e.prompt();b.style.display='none';};
-});
-const MIRRORS=[
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://maps.vk.com/osm/tools/overpass/api/interpreter'
-];
-const HEAD=['Name','Phone','Email','Website','Facebook','Instagram','Hours','Address','Category','Map'];
-const STATES=['New','Contacted','Interested','Not interested','Do not contact'];
-const TYPES={
-  'All businesses':'shop office craft amenity=restaurant|cafe|fast_food|pharmacy|clinic|doctors|dentist|bank tourism=hotel|guest_house man_made=works industrial=factory',
-  'Custom OSM filter':'__CUSTOM__',
-  'Factories & industry':'man_made=works industrial=factory building=industrial|factory|manufacture landuse=industrial __FACTORY_NAMES__',
-  'Restaurants & fast food':'amenity=restaurant|fast_food',
-  'Cafés':'amenity=cafe|ice_cream',
-  'Pharmacies':'amenity=pharmacy shop=chemist',
-  'Dentists':'amenity=dentist healthcare=dentist',
-  'Clinics & doctors':'amenity=clinic|doctors|hospital healthcare=clinic|doctor|centre',
-  'Supermarkets & groceries':'shop=supermarket|convenience|greengrocer',
-  'Clothing & shoes':'shop=clothes|boutique|shoes',
-  'Car repair & parts':'shop=car_repair|tyres|car_parts',
-  'Hair & beauty':'shop=hairdresser|beauty',
-  'Hotels & guest houses':'tourism=hotel|guest_house|hostel|motel|apartment',
-  'Schools & colleges':'amenity=school|kindergarten|college|university',
-  'Banks & exchange':'amenity=bank|bureau_de_change',
-  'Bakeries & sweets':'shop=bakery|pastry|confectionery',
-  'Electronics & phones':'shop=electronics|mobile_phone|computer',
-  'Furniture':'shop=furniture|interior_decoration',
-  'Gyms':'leisure=fitness_centre|sports_centre',
-  'Lawyers':'office=lawyer|notary',
-  'Estate agents':'office=estate_agent'
-};
-for(const [name,value] of Object.entries(TYPES)) $('type').add(new Option(name,value));
-$('only').add(new Option('In pipeline','pipeline'));
-for(const s of STATES){
-  $('only').add(new Option(s));
-  $('bulk-status').add(new Option(s));
-  $('d-status').add(new Option(s));
-}
-$('type').onchange=()=>{$('custom-tag').style.display=$('type').value==='__CUSTOM__'?'':'none';};
-
-let rows=[],shown=[],selected=new Set(),queue=[],skippedQueue=[],queueIdx=0,page=0,sortCol=-1,sortDir=1,activeKey=null,abortCtrl=null;
-let saved={},notes={},dates={},followups={},tagsMap={},historyMap={},recentSearches=[],campaigns=[];
-let map=null,markersLayer=null,radiusCircle=null,lastBoundsSig='',toastTimer=null;
-let leadRows={},beforeCRM=null,pin=null,lastPlace=null,keepTimer=null,queueTimer=null;
-
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const load=k=>{try{return localStorage.getItem(k)||'';}catch{return '';}};
-const store=(k,v)=>{try{localStorage.setItem(k,v);}catch{$('status').textContent='Browser storage is full or blocked.';}};
-function toast(msg){
-  const t=$('toast');t.textContent=msg;t.classList.add('show');
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
-}
-function setSyncState(label,ok=false){
-  const p=$('sync-pill');p.textContent=label;
-  p.className='pill '+(ok?'ok':'warn');
-}
-try{
-  saved=JSON.parse(load('leadStatus')||'{}');
-  notes=JSON.parse(load('leadNotes')||'{}');
-  dates=JSON.parse(load('leadDates')||'{}');
-  followups=JSON.parse(load('leadFollowups')||'{}');
-  tagsMap=JSON.parse(load('leadTags')||'{}');
-  historyMap=JSON.parse(load('leadHistory')||'{}');
-  recentSearches=JSON.parse(load('recentSearches')||'[]');
-  campaigns=JSON.parse(load('savedCampaigns')||'[]');
-  leadRows=JSON.parse(load('leadRows')||'{}');
-}catch{}
-
-const idb={
-  db:null,
-  open(){return this.db||(this.db=new Promise((ok,no)=>{const q=indexedDB.open('lbf',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);}));},
-  async run(mode,fn){const db=await this.open();return new Promise((ok,no)=>{const tx=db.transaction('kv',mode),q=fn(tx.objectStore('kv'));tx.oncomplete=()=>ok(q.result);tx.onerror=tx.onabort=()=>no(tx.error);});},
-  get(k){return this.run('readonly',x=>x.get(k));},
-  set(k,v){return this.run('readwrite',x=>x.put(v,k));}
-};
-const saveResults=()=>idb.set('lastRows',beforeCRM||rows).catch(()=>{});
-const hasCRM=k=>!!(saved[k]||notes[k]||followups[k]||tagsMap[k]||historyMap[k]);
-const snapshotLeads=()=>{for(const r of rows){const k=key(r);if(hasCRM(k)) leadRows[k]=r;}};
-const today=()=>new Date().toLocaleDateString('en-CA');
-const addDaysDate=days=>{const d=new Date();d.setDate(d.getDate()+Number(days));return d.toLocaleDateString('en-CA');};
-const nowStamp=()=>today()+' '+new Date().toTimeString().slice(0,5);
-const key=r=>r[0]+'|'+r[9];
-const state=r=>saved[key(r)]||'New';
-
-/* ---------- Supabase sync helpers ---------- */
-async function pushLeadsToSupabase(keys){
-  if(!sb||!currentUser) return;
-  const list=[...new Set(keys)].filter(Boolean);
-  if(!list.length) return;
-  const payload=list.map(k=>({
-    user_id:currentUser.id,
-    lead_key:k,
-    row_data:leadRows[k]||[],
-    status:saved[k]||'New',
-    contacted_on:dates[k]||'',
-    followup_on:followups[k]||'',
-    tags:tagsMap[k]||'',
-    notes:notes[k]||'',
-    history:historyMap[k]||[],
-    updated_at:new Date().toISOString()
-  }));
-  const {error}=await sb.from('crm_leads').upsert(payload,{onConflict:'user_id,lead_key'});
-  if(error){setSyncState('Sync error');console.warn(error);} else setSyncState('Synced',true);
-}
-async function replaceCampaignsInSupabase(list){
-  if(!sb||!currentUser) return;
-  setSyncState('Syncing…');
-  const {error:delErr}=await sb.from('campaigns').delete().eq('user_id',currentUser.id);
-  if(delErr){setSyncState('Sync error');return;}
-  if(list.length){
-    const rowsPayload=list.slice(0,20).map(c=>({
-      user_id:currentUser.id,
-      name:c.name,
-      saved_at:c.savedAt||nowStamp(),
-      rows_data:c.rows||[]
-    }));
-    const {error}=await sb.from('campaigns').insert(rowsPayload);
-    if(error){setSyncState('Sync error');return;}
-  }
-  setSyncState('Synced',true);
-}
-async function pushPrefsToSupabase(){
-  if(!sb||!currentUser) return;
-  const templates={msg:load('wa_msg'),msg2:load('wa_msg2'),msg3:load('wa_msg3')};
-  let waLogObj={};
-  try{waLogObj=JSON.parse(load(WA_STORAGE_KEY)||'{}');}catch{}
-  const {error}=await sb.from('user_prefs').upsert({
-    user_id:currentUser.id,
-    templates,
-    cc:$('cc').value,
-    wa_limit:Math.max(1,Number($('wa-limit').value)||40),
-    wa_log:waLogObj,
-    recent_searches:recentSearches.slice(0,8),
-    updated_at:new Date().toISOString()
-  },{onConflict:'user_id'});
-  if(!error) setSyncState('Synced',true);
-}
-const pushPrefsSoon=()=>{clearTimeout(prefsTimer);prefsTimer=setTimeout(pushPrefsToSupabase,500);};
-
-async function pullFromSupabase(){
-  if(!sb||!currentUser) return;
-  setSyncState('Pulling…');
-  const [{data:leads,error:e1},{data:camps,error:e2},{data:prefs,error:e3}]=await Promise.all([
-    sb.from('crm_leads').select('*').eq('user_id',currentUser.id),
-    sb.from('campaigns').select('*').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(20),
-    sb.from('user_prefs').select('*').eq('user_id',currentUser.id).maybeSingle()
-  ]);
-  if(e1||e2||e3){setSyncState('Sync error');toast('Supabase pull failed; using local cache');return;}
-
-  if(Array.isArray(leads)){
-    for(const r of leads){
-      if(Array.isArray(r.row_data)&&r.row_data.length===10) leadRows[r.lead_key]=r.row_data;
-      saved[r.lead_key]=r.status||'New';
-      if(r.contacted_on) dates[r.lead_key]=r.contacted_on; else delete dates[r.lead_key];
-      if(r.followup_on) followups[r.lead_key]=r.followup_on; else delete followups[r.lead_key];
-      if(r.tags) tagsMap[r.lead_key]=r.tags; else delete tagsMap[r.lead_key];
-      if(r.notes) notes[r.lead_key]=r.notes; else delete notes[r.lead_key];
-      if(Array.isArray(r.history)) historyMap[r.lead_key]=r.history;
-    }
-  }
-  if(Array.isArray(camps)){
-    campaigns=camps.map(c=>({name:c.name,savedAt:c.saved_at,rows:cleanRows(c.rows_data)}));
-    await idb.set('campaigns',campaigns).catch(()=>{});
-  }
-  if(prefs){
-    if(prefs.cc){$('cc').value=prefs.cc;store('wa_cc',prefs.cc);}
-    if(prefs.wa_limit){$('wa-limit').value=prefs.wa_limit;store('wa_limit',String(prefs.wa_limit));}
-    if(prefs.wa_log&&typeof prefs.wa_log==='object') store(WA_STORAGE_KEY,JSON.stringify(prefs.wa_log));
-    if(Array.isArray(prefs.recent_searches)) recentSearches=prefs.recent_searches.slice(0,8);
-    for(const slot of ['msg','msg2','msg3']){
-      if(prefs.templates&&typeof prefs.templates[slot]==='string') store('wa_'+slot,prefs.templates[slot]);
-    }
-    $('msg').value=load('wa_'+$('slot').value);
-    $('q-slot').value=$('slot').value;
-  }
-  store('leadRows',JSON.stringify(leadRows));
-  store('leadStatus',JSON.stringify(saved));
-  store('leadDates',JSON.stringify(dates));
-  store('leadFollowups',JSON.stringify(followups));
-  store('leadTags',JSON.stringify(tagsMap));
-  store('leadNotes',JSON.stringify(notes));
-  store('leadHistory',JSON.stringify(historyMap));
-  store('recentSearches',JSON.stringify(recentSearches.slice(0,8)));
-  updateWaCount();renderRecent();renderCampaigns();render(true);
-  setSyncState('Synced',true);
-}
-
-/* Keep the rest of your v23 helpers, phones, duplicates, WA pacing, render, drawer, exports, and search handlers here. */
-
-/* ---------- Auth tabs, user creation & startup ---------- */
-function setAuthTab(mode){
-  const isSignup=mode==='signup';
-  $('tab-login').classList.toggle('active',!isSignup);
-  $('tab-login').classList.toggle('ghost',isSignup);
-  $('tab-signup').classList.toggle('active',isSignup);
-  $('tab-signup').classList.toggle('ghost',!isSignup);
-  $('auth-form').style.display=isSignup?'none':'';
-  $('signup-form').style.display=isSignup?'':'none';
-  $('auth-err').textContent='';$('auth-ok').textContent='';
-  $('su-err').textContent='';$('su-ok').textContent='';
-}
-$('tab-login').onclick=()=>setAuthTab('login');
-$('tab-signup').onclick=()=>setAuthTab('signup');
-
-function updateUserLabel(){
-  const name=currentUser?.user_metadata?.full_name||'';
-  $('user-sub').textContent=currentUser
-    ?`Signed in as ${name?name+' · ':''}${currentUser.email} — per-user Supabase sync active.`
-    :'Supabase Auth & cloud sync, user creation, clear-all search reset, WA queue & CRM.';
-}
-
-$('auth-form').onsubmit=async e=>{
-  e.preventDefault();
-  if(!sb){$('auth-err').textContent='Supabase client is not configured.';return;}
-  $('auth-submit').disabled=true;$('auth-err').textContent='';$('auth-ok').textContent='';
-  const {error}=await sb.auth.signInWithPassword({email:$('auth-email').value.trim(),password:$('auth-pass').value});
-  $('auth-submit').disabled=false;
-  if(error){$('auth-err').textContent=error.message;return;}
-  $('auth-pass').value='';
-  toast('Signed in');
-};
-
-$('signup-form').onsubmit=async e=>{
-  e.preventDefault();
-  if(!sb){$('su-err').textContent='Supabase client is not configured.';return;}
-  const email=$('su-email').value.trim();
-  const password=$('su-pass').value;
-  const confirm=$('su-confirm').value;
-  const fullName=$('su-name').value.trim();
-  $('su-err').textContent='';$('su-ok').textContent='';
-  if(password.length<6){$('su-err').textContent='Password must be at least 6 characters.';return;}
-  if(password!==confirm){$('su-err').textContent='Passwords do not match.';return;}
-  $('su-submit').disabled=true;
-  const {data,error}=await sb.auth.signUp({
-    email,
-    password,
-    options:{data:fullName?{full_name:fullName}:{}}
-  });
-  $('su-submit').disabled=false;
-  if(error){
-    $('su-err').textContent=/signups not allowed/i.test(error.message)
-      ?'Public sign-up is disabled in Supabase. Create users in Authentication -> Users.'
-      :error.message;
-    return;
-  }
-  $('su-pass').value='';$('su-confirm').value='';
-  if(data?.session){
-    toast('Account created & signed in');
-  }else{
-    $('su-ok').textContent='Account created. Check your email to confirm, then sign in.';
-  }
-};
-
-$('reset-pass').onclick=async()=>{
-  if(!sb) return;
-  const email=$('auth-email').value.trim();
-  $('auth-err').textContent='';$('auth-ok').textContent='';
-  if(!email){$('auth-err').textContent='Enter your email first, then click reset.';return;}
-  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});
-  if(error){$('auth-err').textContent=error.message;return;}
-  $('auth-ok').textContent='Password reset email sent.';
-};
-
-$('lock-app').onclick=async()=>{
-  if(sb) await sb.auth.signOut();
-  currentUser=null;updateUserLabel();
-  $('auth-gate').classList.remove('hidden');
-  setSyncState('Signed out');
-};
-$('sync-now').onclick=async()=>{
-  if(!sb||!currentUser){toast('Sign in to sync with Supabase.');return;}
-  await pullFromSupabase();
-  toast('Synced with Supabase');
-};
-
-(async()=>{
-  try{
-    const stored=await idb.get('campaigns'),legacy=load('savedCampaigns'),seen=new Set();
-    campaigns=[...(legacy?campaigns:[]),...(Array.isArray(stored)?stored:[])]
-      .filter(c=>{const id=c.name+'|'+c.savedAt;return !seen.has(id)&&seen.add(id);}).slice(0,20);
-    if(legacy) await saveCampaigns(false);
-    const last=await idb.get('lastRows');
-    if(!rows.length&&Array.isArray(last)&&last.length){
-      rows=cleanRows(last);fillCategories();
-      $('status').textContent=`Restored ${rows.length} businesses from your last session.`;
-    }
-  }catch{}
-  for(const c of campaigns) for(const r of c.rows) if(hasCRM(key(r))) leadRows[key(r)]=r;
-  snapshotLeads();renderCampaigns();render(true);
-
-  if(!sb){
-    $('auth-hint').textContent='Local-only mode: configure SUPABASE_ANON_KEY to enable Supabase Auth & sync.';
-    $('auth-gate').classList.add('hidden');
-    setSyncState('Local only');
-    return;
-  }
-  const {data:{session}}=await sb.auth.getSession();
-  currentUser=session?.user||null;updateUserLabel();
-  $('auth-gate').classList.toggle('hidden',!!currentUser);
-  if(currentUser) await pullFromSupabase(); else setSyncState('Signed out');
-
-  sb.auth.onAuthStateChange(async(_ev,sess)=>{
-    currentUser=sess?.user||null;updateUserLabel();
-    $('auth-gate').classList.toggle('hidden',!!currentUser);
-    if(currentUser) await pullFromSupabase(); else setSyncState('Signed out');
-  });
-})();
-</script>
-</body>
-</html>
+'Monufia':'Shibin El Kom|ش
