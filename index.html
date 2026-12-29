@@ -408,6 +408,54 @@ const sb=(window.supabase&&!SUPABASE_ANON_KEY.startsWith('YOUR_'))
   :null;
 let currentUser=null,prefsTimer=null,cooldownTimer=null;
 
+function usernameToAuthEmail(usernameOrEmail) {
+  const value = String(usernameOrEmail ?? '').trim();
+  if (!value) return '';
+  return value.includes('@') ? value : `${value}@${USERNAME_DOMAIN}`;
+}
+
+async function signInAndLoadLeads(usernameOrEmail, password) {
+  const email = usernameToAuthEmail(usernameOrEmail);
+  if (!email || !password) {
+    return { ok: false, stage: 'input', error: new Error('Enter your username and password.') };
+  }
+  if (!sb) {
+    return { ok: false, stage: 'config', error: new Error('Supabase client is not initialized.') };
+  }
+
+  try {
+    const { data: authData, error: authError } = await sb.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (authError) {
+      console.error('Sign-in failed:', authError);
+      return { ok: false, stage: 'auth', error: authError };
+    }
+
+    const user = authData?.user;
+    if (!user) {
+      return { ok: false, stage: 'auth', error: new Error('Sign-in returned no user.') };
+    }
+
+    const { data, error: leadsError } = await sb
+      .from('crm_leads')
+      .select('lead_key, row_data, status, contacted_on, followup_on, tags, notes, history, updated_at')
+      .eq('user_id', user.id);
+
+    if (leadsError) {
+      console.error('Could not load leads:', leadsError);
+      return { ok: false, stage: 'leads', error: leadsError };
+    }
+
+    const leads = data ?? [];
+    return { ok: true, user, leads };
+  } catch (error) {
+    console.error('Unexpected error:', error);
+    return { ok: false, stage: 'unexpected', error };
+  }
+}
+
 const EG={
 'Cairo':'Downtown Cairo|وسط البلد|30.048|31.240|3;Nasr City|مدينة نصر|30.056|31.345|6;Heliopolis|مصر الجديدة|30.095|31.330|5;Maadi|المعادي|29.963|31.270|5;New Cairo|القاهرة الجديدة|30.020|31.480|10;Shubra|شبرا|30.090|31.245|3;Mokattam|المقطم|30.015|31.300|4;Helwan|حلوان|29.845|31.310|6;El Shorouk|الشروق|30.130|31.610|6;Badr City|مدينة بدر|30.136|31.715|6;New Administrative Capital|العاصمة الإدارية|30.020|31.740|12',
 'Giza':'Giza|الجيزة|30.010|31.210|5;Dokki|الدقي|30.038|31.212|2;Mohandessin|المهندسين|30.055|31.200|3;Haram|الهرم|29.990|31.150|5;6th of October|السادس من أكتوبر|29.965|30.930|12;Sheikh Zayed|الشيخ زايد|30.045|30.975|7;Imbaba|إمبابة|30.076|31.208|3;El Badrashein|البدرشين|29.852|31.275|4;El Ayyat|العياط|29.620|31.257|4',
